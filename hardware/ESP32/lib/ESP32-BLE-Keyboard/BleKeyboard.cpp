@@ -77,16 +77,28 @@ static const uint8_t _hidReportDescriptor[] = {
   USAGE(1),           0xE9,          //   USAGE (Volume Increment)    ; bit 5: 32
   USAGE(1),           0xEA,          //   USAGE (Volume Decrement)    ; bit 6: 64
   USAGE(2),           0x23, 0x02,    //   Usage (WWW Home)            ; bit 7: 128
-  USAGE(2),           0x94, 0x01,    //   Usage (My Computer) ; bit 0: 1
+  // original from BLE-Keyboard
+  // USAGE(2),           0x94, 0x01,    //   Usage (My Computer) ; bit 0: 1
+  // changed for usage in OMOTE
+  USAGE(1),           0x9C,          //   USAGE (Channel Increment); bit 0: 1
   // original from BLE-Keyboard
   // USAGE(2),           0x92, 0x01,    //   Usage (Calculator)  ; bit 1: 2
   // changed for usage in OMOTE
   USAGE(1),           0xB3,          //   USAGE (Fast Forward); bit 1: 2
-  USAGE(2),           0x2A, 0x02,    //   Usage (WWW fav)     ; bit 2: 4
+  // original from BLE-Keyboard
+  // USAGE(2),           0x2A, 0x02,    //   Usage (WWW fav)     ; bit 2: 4
+  // changed for usage in OMOTE
+  USAGE(1),           0x9D,          //   USAGE (Channel Decrement); bit 2: 4
   USAGE(2),           0x21, 0x02,    //   Usage (WWW search)  ; bit 3: 8
-  USAGE(2),           0x26, 0x02,    //   Usage (WWW stop)    ; bit 4: 16
+  // original from BLE-Keyboard
+  // USAGE(2),           0x26, 0x02,    //   Usage (WWW stop)    ; bit 4: 16
+  // changed for usage in OMOTE
+  USAGE(1),           0x8D,          //   USAGE (Program Guide); bit 4: 16
   USAGE(2),           0x24, 0x02,    //   Usage (WWW back)    ; bit 5: 32
-  USAGE(2),           0x83, 0x01,    //   Usage (Media sel)   ; bit 6: 64
+  // original from BLE-Keyboard
+  // USAGE(2),           0x83, 0x01,    //   Usage (Media sel)   ; bit 6: 64
+  // changed for usage in OMOTE
+  USAGE(1),           0x30,          //   USAGE (Power)       ; bit 6: 64
   // original from BLE-Keyboard
   // USAGE(2),           0x8A, 0x01,    //   Usage (Mail)        ; bit 7: 128
   // changed for usage in OMOTE
@@ -119,6 +131,9 @@ void BleKeyboard::begin(void)
   #endif
 
   outputKeyboard->setCallbacks(this);
+  // to see whether a peer subscribes to the keys, and whether sending them fails
+  inputKeyboard->setCallbacks(this);
+  inputMediaKeys->setCallbacks(this);
 
   #if !defined(NIMBLE_ARDUINO_2_x)
   hid->manufacturer()->setValue(deviceManufacturer);
@@ -180,7 +195,8 @@ void BleKeyboard::end(void)
 }
 
 bool BleKeyboard::isAdvertising(void) {
-  return this->_advertising;
+  // ask the BLE stack: starting the advertising can fail
+  return (advertising != nullptr) && advertising->isAdvertising();
 }
 
 bool BleKeyboard::isConnected(void) {
@@ -223,6 +239,7 @@ void BleKeyboard::sendReport(KeyReport* keys)
 {
   if (this->isConnected())
   {
+    this->checkSubscription(this->inputKeyboard);
     this->inputKeyboard->setValue((uint8_t*)keys, sizeof(KeyReport));
     this->inputKeyboard->notify();
     // vTaskDelay(delayTicks);
@@ -234,6 +251,7 @@ void BleKeyboard::sendReport(MediaKeyReport* keys)
 {
   if (this->isConnected())
   {
+    this->checkSubscription(this->inputMediaKeys);
     this->inputMediaKeys->setValue((uint8_t*)keys, sizeof(MediaKeyReport));
     this->inputMediaKeys->notify();
     //vTaskDelay(delayTicks);
@@ -620,6 +638,34 @@ void BleKeyboard::onDisconnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, 
     thisBLEKeyboardMessage_cb(message);
   }
 
+  // e.g. a peer gave up during pairing. It has to find us again for the next try
+  if (_advertiseUntilBonded) {
+    advertising->start();
+    this->_advertising = true;
+  }
+}
+
+#if !defined(NIMBLE_ARDUINO_2_x)
+void BleKeyboard::onAuthenticationComplete(ble_gap_conn_desc* desc) {
+  reportAuthentication(NimBLEAddress(desc->peer_id_addr).toString(), desc->sec_state.encrypted, desc->sec_state.bonded);
+}
+#else
+void BleKeyboard::onAuthenticationComplete(NimBLEConnInfo& connInfo) {
+  reportAuthentication(connInfo.getIdAddress().toString(), connInfo.isEncrypted(), connInfo.isBonded());
+}
+#endif
+
+void BleKeyboard::reportAuthentication(const std::string &idAddress, bool isEncrypted, bool isBonded) {
+  if (isBonded) {
+    _advertiseUntilBonded = false;
+  }
+  char buffer[100];
+  snprintf(buffer, sizeof(buffer), "BleKeyboard: onAuthenticationComplete: id %s, isEncrypted %d, isBonded %d",
+    idAddress.c_str(), isEncrypted, isBonded);
+  ESP_LOGI(LOG_TAG, "%s", buffer);
+  if (thisBLEKeyboardMessage_cb != NULL) {
+    thisBLEKeyboardMessage_cb(buffer);
+  }
 }
 
 #if defined(NIMBLE_ARDUINO_2_x)
@@ -650,6 +696,45 @@ void BleKeyboard::onWrite(NimBLECharacteristic* pCharacteristic, NimBLEConnInfo&
   (void)value;
   ESP_LOGI(LOG_TAG, "special keys: %d", *value);
 }
+
+const char* BleKeyboard::getReportName(NimBLECharacteristic* pCharacteristic) {
+  return (pCharacteristic == inputMediaKeys) ? "media keys" : "keyboard";
+}
+
+void BleKeyboard::announce(const char* message) {
+  ESP_LOGI(LOG_TAG, "%s", message);
+  if (thisBLEKeyboardMessage_cb != NULL) {
+    thisBLEKeyboardMessage_cb(message);
+  }
+}
+
+void BleKeyboard::checkSubscription(NimBLECharacteristic* pCharacteristic) {
+  #if !defined(NIMBLE_ARDUINO_2_x)
+  // without a subscription, notify() drops the key without any message
+  if (pCharacteristic->getSubscribedCount() == 0) {
+    char buffer[100];
+    snprintf(buffer, sizeof(buffer), "BleKeyboard: key not sent, no client subscribed to the %s", getReportName(pCharacteristic));
+    announce(buffer);
+  }
+  #endif
+}
+
+#if !defined(NIMBLE_ARDUINO_2_x)
+void BleKeyboard::onSubscribe(NimBLECharacteristic* pCharacteristic, ble_gap_conn_desc* desc, uint16_t subValue) {
+  char buffer[100];
+  snprintf(buffer, sizeof(buffer), "BleKeyboard: onSubscribe: %s, handle %u, value %u",
+    getReportName(pCharacteristic), desc->conn_handle, subValue);
+  announce(buffer);
+}
+
+void BleKeyboard::onStatus(NimBLECharacteristic* pCharacteristic, Status s, int code) {
+  if (s == SUCCESS_NOTIFY || s == SUCCESS_INDICATE) {return;}
+  char buffer[100];
+  snprintf(buffer, sizeof(buffer), "BleKeyboard: sending to the %s failed, status %d, code %d",
+    getReportName(pCharacteristic), (int)s, code);
+  announce(buffer);
+}
+#endif
 
 void BleKeyboard::delay_ms(uint64_t ms) {
   uint64_t m = esp_timer_get_time();
@@ -709,6 +794,7 @@ void BleKeyboard::startAdvertisingForAll() {
   #endif
   advertising->start();
   this->_advertising = true;
+  this->_advertiseUntilBonded = true;
 
   ESP_LOGI(LOG_TAG, "Advertising started for all");
 }
@@ -776,6 +862,7 @@ void BleKeyboard::startAdvertisingDirected(std::string peerAddress, bool isRando
 }
 
 void BleKeyboard::stopAdvertising() {
+  this->_advertiseUntilBonded = false;
   advertising->stop();
   this->_advertising = false;
   ESP_LOGI(LOG_TAG, "Advertising stopped");
@@ -807,10 +894,15 @@ std::string BleKeyboard::printDevices() {
 
 std::string BleKeyboard::printConnectedClients() {
   std::string message = "";
-  char buffer[50];
+  char buffer[80];
 
   sprintf(buffer, "Connected count: %d", NimBLEDevice::getServer()->getConnectedCount());
   message = buffer;
+  #if !defined(NIMBLE_ARDUINO_2_x)
+  snprintf(buffer, sizeof(buffer), "\n subscribed: keyboard %u, media keys %u",
+    (unsigned)inputKeyboard->getSubscribedCount(), (unsigned)inputMediaKeys->getSubscribedCount());
+  message = message + buffer;
+  #endif
 
   std::vector<uint16_t> m_connectedPeersVec = NimBLEDevice::getServer()->getPeerDevices();
   for (std::vector<uint16_t>::iterator it = m_connectedPeersVec.begin() ; it != m_connectedPeersVec.end(); ++it) {
@@ -819,7 +911,9 @@ std::string BleKeyboard::printConnectedClients() {
     #else
     NimBLEConnInfo connInfo = NimBLEDevice::getServer()->getPeerInfoByHandle(*it);
     #endif
-    sprintf(buffer, "\n client %d: %s", *it, NimBLEAddress(connInfo.getAddress()).toString().c_str());
+    // keys are only sent over an encrypted connection
+    snprintf(buffer, sizeof(buffer), "\n client %d: %s, encrypted %d", *it,
+      NimBLEAddress(connInfo.getIdAddress()).toString().c_str(), (int)connInfo.isEncrypted());
     message = message + buffer;
   }
   if (thisBLEKeyboardMessage_cb != NULL) {
@@ -829,6 +923,8 @@ std::string BleKeyboard::printConnectedClients() {
 }
 
 void BleKeyboard::disconnectAllClients() {
+  // a wanted disconnect, do not advertise again. Functions starting the advertising set this afterwards
+  this->_advertiseUntilBonded = false;
   std::vector<uint16_t> m_connectedPeersVec = NimBLEDevice::getServer()->getPeerDevices();
   for (std::vector<uint16_t>::iterator it = m_connectedPeersVec.begin() ; it != m_connectedPeersVec.end(); ++it) {
     ESP_LOGI(LOG_TAG, "Will disconnect peer: %u", *it);
@@ -896,6 +992,17 @@ bool BleKeyboard::startAdvertisingIfExactlyOneBondExists() {
   }
 }
 
+bool BleKeyboard::isConnectedTo(const std::string &peerAddress) {
+  NimBLEServer* server = NimBLEDevice::getServer();
+  for (size_t i = 0; i < server->getConnectedCount(); i++) {
+    // compare the identity address, the one of the bond. The address used for the connection can be a random one
+    if (server->getPeerInfo(i).getIdAddress().toString() == peerAddress) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool BleKeyboard::advertiseAndWaitForConnection(std::string peerAddress) {
   int connectionTimeout   = 10000; // wait until connection is established
   int waitAfterConnection = 2000;  // wait after connection was established, before key is actually being sent
@@ -922,11 +1029,14 @@ bool BleKeyboard::advertiseAndWaitForConnection(std::string peerAddress) {
   // advertising was started. Wait for connection
   ESP_LOGD(LOG_TAG, "BleKeyboard: will do a blocking wait for connection\n");
 
+  // With an address, wait for exactly this peer. "connected" can still be set by the peer being disconnected
+  auto isDone = [&]() { return (peerAddress == "") ? this->connected : this->isConnectedTo(peerAddress); };
+
   unsigned long startTimer = millis();
-  while ((millis() - startTimer < connectionTimeout) && !this->connected) {
+  while ((millis() - startTimer < connectionTimeout) && !isDone()) {
     delay(10);
   }
-  if (this->connected) {
+  if (isDone()) {
     ESP_LOGD(LOG_TAG, "BleKeyboard: connection established\n");
     // have to wait a little bit before sending the first key, otherwise they sometimes do not work ...
     startTimer = millis();
@@ -961,17 +1071,12 @@ bool BleKeyboard::forceConnectionToAddress(std::string peerAddress) {
       ESP_LOGD(LOG_TAG, "BleKeyboard: already connected, no specific address was provided, nothing to do.\n");
       return true;
     } else {
-      #if !defined(NIMBLE_ARDUINO_2_x)
-      NimBLEConnInfo connInfo = NimBLEDevice::getServer()->getPeerIDInfo(0);
-      #else
-      NimBLEConnInfo connInfo = NimBLEDevice::getServer()->getPeerInfoByHandle(0);
-      #endif
-      if (NimBLEAddress(connInfo.getAddress()).toString() == peerAddress) {
+      if (isConnectedTo(peerAddress)) {
         ESP_LOGD(LOG_TAG, "BleKeyboard: already connected to address %s, nothing to do\n", peerAddress.c_str());
         return true;
       } else {
-        ESP_LOGD(LOG_TAG, "BleKeyboard: will disconnect peer %s and start direct advertising to address %s.\n", NimBLEAddress(connInfo.getAddress()).toString().c_str(), peerAddress.c_str());
-  
+        ESP_LOGD(LOG_TAG, "BleKeyboard: will disconnect the current peer and start direct advertising to address %s.\n", peerAddress.c_str());
+
         return advertiseAndWaitForConnection(peerAddress);
       }
     }

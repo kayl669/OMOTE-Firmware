@@ -98,16 +98,28 @@ const MediaKeyReport KEY_MEDIA_MUTE = {16, 0};
 const MediaKeyReport KEY_MEDIA_VOLUME_UP = {32, 0};
 const MediaKeyReport KEY_MEDIA_VOLUME_DOWN = {64, 0};
 const MediaKeyReport KEY_MEDIA_WWW_HOME = {128, 0};
-const MediaKeyReport KEY_MEDIA_LOCAL_MACHINE_BROWSER = {0, 1}; // Opens "My Computer" on Windows
+// original from BLE-Keyboard
+// const MediaKeyReport KEY_MEDIA_LOCAL_MACHINE_BROWSER = {0, 1}; // Opens "My Computer" on Windows
+// changed for usage in OMOTE
+const MediaKeyReport KEY_MEDIA_CHANNEL_UP = {0, 1};
 // original from BLE-Keyboard
 // const MediaKeyReport KEY_MEDIA_CALCULATOR = {0, 2};
 // changed for usage in OMOTE
 const MediaKeyReport KEY_MEDIA_FASTFORWARD = {0, 2};
-const MediaKeyReport KEY_MEDIA_WWW_BOOKMARKS = {0, 4};
+// original from BLE-Keyboard
+// const MediaKeyReport KEY_MEDIA_WWW_BOOKMARKS = {0, 4};
+// changed for usage in OMOTE
+const MediaKeyReport KEY_MEDIA_CHANNEL_DOWN = {0, 4};
 const MediaKeyReport KEY_MEDIA_WWW_SEARCH = {0, 8};
-const MediaKeyReport KEY_MEDIA_WWW_STOP = {0, 16};
+// original from BLE-Keyboard
+// const MediaKeyReport KEY_MEDIA_WWW_STOP = {0, 16};
+// changed for usage in OMOTE
+const MediaKeyReport KEY_MEDIA_GUIDE = {0, 16};
 const MediaKeyReport KEY_MEDIA_WWW_BACK = {0, 32};
-const MediaKeyReport KEY_MEDIA_CONSUMER_CONTROL_CONFIGURATION = {0, 64}; // Media Selection
+// original from BLE-Keyboard
+// const MediaKeyReport KEY_MEDIA_CONSUMER_CONTROL_CONFIGURATION = {0, 64}; // Media Selection
+// changed for usage in OMOTE
+const MediaKeyReport KEY_MEDIA_POWER = {0, 64};
 // original from BLE-Keyboard
 // const MediaKeyReport KEY_MEDIA_EMAIL_READER = {0, 128};
 // changed for usage in OMOTE
@@ -139,7 +151,9 @@ private:
   uint8_t               batteryLevel;
   bool                  _advertising = false;
   bool                  connected = false;
-  uint32_t              _delay_ms = 7;
+  // set while advertising for all: advertise again after a disconnect, as long as no peer got bonded
+  bool                  _advertiseUntilBonded = false;
+  uint32_t             _delay_ms = 7;
   void delay_ms(uint64_t ms);
 
   uint16_t vid       = 0x05ac;
@@ -192,14 +206,18 @@ protected:
   // NimBLEServerCallbacks
   virtual void onConnect(NimBLEServer* pServer) override;
   virtual void onDisconnect(NimBLEServer* pServer) override;
+  virtual void onAuthenticationComplete(ble_gap_conn_desc* desc) override;
   // NimBLECharacteristicCallbacks
   virtual void onWrite(NimBLECharacteristic* pCharacteristic) override;
+  virtual void onSubscribe(NimBLECharacteristic* pCharacteristic, ble_gap_conn_desc* desc, uint16_t subValue) override;
+  virtual void onStatus(NimBLECharacteristic* pCharacteristic, Status s, int code) override;
   #else
   // NimBLEServerCallbacks
   virtual void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo) override;
   virtual void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, std::string& name);
   virtual void onDisconnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, int reason) override;
   virtual void onIdentity(NimBLEConnInfo& connInfo) override;
+  virtual void onAuthenticationComplete(NimBLEConnInfo& connInfo) override;
   // NimBLECharacteristicCallbacks
   virtual void onWrite(NimBLECharacteristic* pCharacteristic, NimBLEConnInfo& connInfo) override;
   #endif
@@ -207,6 +225,11 @@ private:
   std::string getAddressTypeStr(NimBLEAddress address);
   void clearWhitelist();
   void prepareAdvertising();
+  const char* getReportName(NimBLECharacteristic* pCharacteristic);
+  void announce(const char* message);
+  void checkSubscription(NimBLECharacteristic* pCharacteristic);
+  bool isConnectedTo(const std::string &peerAddress);
+  void reportAuthentication(const std::string &idAddress, bool isEncrypted, bool isBonded);
 
 };
 
