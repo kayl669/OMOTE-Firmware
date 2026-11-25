@@ -22,6 +22,9 @@ uint8_t keyboardBrightness = 255;
 
 void keys_getKeys_HAL(void* ptr, unsigned long currentMillis) {
 
+  // the mouse clicks on the window of the keypad arrive here
+  keypad_gui_pumpEvents();
+
   if (keyEventsQueue.empty()) {
     return;
   }

@@ -2,6 +2,7 @@
 #include "../../../applicationInternal/commandHandler.h"
 #include "../../../applicationInternal/hardware/hardwarePresenter.h"
 #include "../../../applicationInternal/scenes/sceneRegistry.h"
+#include "../../../applicationInternal/scenes/sceneHandler.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -484,7 +485,7 @@ static const char* skipSpaces(const char* text) {
 }
 
 static void printScenes() {
-    std::string activeScene = gui_memoryOptimizer_getActiveSceneName();
+    std::string activeScene = get_activeScene();
     for (const auto &scene : registered_scenes) {
         commandPrintf("[scene] %c %s\n", scene.first == activeScene ? '*' : ' ', scene.first.c_str());
     }
@@ -515,19 +516,18 @@ static void processScene(const char* line) {
         force = true;
     }
 
-    uint16_t command = sceneName.empty() ? 0 : get_activate_scene_command(sceneName);
-    if (command == 0) {
+    if (sceneName.empty()) {
         commandPrintf("[scene] Unknown activity : '%s' (type 'scene')\n", argument);
         return;
     }
 
-    if (!force && sceneName == gui_memoryOptimizer_getActiveSceneName()) {
+    if (!force && sceneName == get_activeScene()) {
         commandPrintf("[scene] '%s' is already active, use 'scene %s force' to start it again\n", sceneName.c_str(), sceneName.c_str());
         return;
     }
 
-    executeCommand(command, force ? "FORCE" : "");
-    commandPrintf("[scene] Active activity: %s\n", gui_memoryOptimizer_getActiveSceneName().c_str());
+    handleScene(0, makeCommandData(SCENE, {sceneName}), force ? "FORCE" : "");
+    commandPrintf("[scene] Active activity: %s\n", get_activeScene().c_str());
 }
 
 static bool isCmdCommand(const char* line) {

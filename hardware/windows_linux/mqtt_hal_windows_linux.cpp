@@ -52,10 +52,7 @@ void set_announceSubscribedTopics_cb_HAL(tAnnounceSubscribedTopics_cb pAnnounceS
   thisAnnounceSubscribedTopics_cb = pAnnounceSubscribedTopics_cb;  
 }
 
-// the Wi-Fi is real (MQTT connection) or simulated from the "OMOTE hardware" window
 bool getIsWifiConnected_HAL() {
-  if (simState.wifiMode == 1) return true;
-  if (simState.wifiMode == 2) return false;
   return (sockfd != -1);
 }
 

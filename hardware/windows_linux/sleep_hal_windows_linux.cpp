@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <SDL2/SDL.h>
-#include <lvgl.h>
 
 #include "simulator_state.h"
 
@@ -41,7 +40,6 @@ void check_activity_HAL() {
     if (simState.sleeping) {
       simState.sleeping = false;
       lastActivity = now;
-      lv_disp_trig_activity(NULL);
       simState.pickUpWarning = true;
     }
     if (simState.pickUpRequested) {
@@ -55,8 +53,6 @@ void check_activity_HAL() {
   }
   if (simState.sleeping || !simState.autoSleep || sleepTimeout == 0) return;
   Uint64 idle = now - lastActivity;
-  Uint64 touchIdle = lv_disp_get_inactive_time(NULL);   // the touches are not reported by setLastActivityTimestamp
-  if (touchIdle < idle) idle = touchIdle;
   if (idle > sleepTimeout) simState.sleeping = true;
 }
 void setLastActivityTimestamp_HAL() {

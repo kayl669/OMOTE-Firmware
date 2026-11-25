@@ -3,21 +3,14 @@
 #include <stddef.h>
 
 // What the simulator pretends the hardware is doing. The values are changed from the "OMOTE hardware" window
-// (simulator_panel.cpp) and read by the simulated hardware layer, so every screen of the remote can be reached.
+// (simulator_panel.cpp) and read by the simulated hardware layer, so every behaviour of the remote can be reached.
 struct SimulatorState {
   volatile int batteryPercent;   // 0 to 100
   volatile bool charging;        // plugged to USB and charging
-  volatile int wifiMode;         // 0 = like the MQTT connection, 1 = connected, 2 = disconnected
-  volatile int wifiRssi;         // dBm, about -100 (weak) to -30 (strong)
-  char wifiSsid[64];
   volatile bool bleReady;        // a Bluetooth device is connected and ready
-  // firmware update: requests of the window, taken by the simulated OTA hardware layer in the main loop
-  volatile bool otaStartRequested;
-  volatile bool otaCloseRequested;
-  volatile int otaProgressRequested;   // -2 = nothing, -1 = error, 0 to 100 = progress
   // backlight of the keyboard, 0 to 255: what the remote lights now (blinks included)
   volatile int keyboardLevel;
-  // sleep: the remote is asleep (dark screen) until a wake request or a key
+  // sleep: the remote is asleep until a wake request or a key
   volatile bool sleeping;
   volatile bool sleepRequested;
   volatile bool wakeRequested;    // a key, a touch or the window wakes the remote

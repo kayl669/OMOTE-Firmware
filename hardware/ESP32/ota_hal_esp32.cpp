@@ -18,9 +18,6 @@ static const uint8_t MAX_WRONG_PASSWORDS = 3;
 static tOtaStartCallback    s_start_cb    = NULL;
 static tOtaProgressCallback s_progress_cb = NULL;
 
-void set_ota_start_cb_HAL(tOtaStartCallback cb)    { s_start_cb    = cb; }
-void set_ota_progress_cb_HAL(tOtaProgressCallback cb) { s_progress_cb = cb; }
-
 static bool   enabled      = false;
 static size_t ota_total    = 0;
 static size_t ota_written  = 0;
@@ -107,8 +104,6 @@ static void handleUpdateUpload() {
         }
         ota_written += upload.currentSize;
         // Only fire the progress callback when the integer percent advances.
-        // The callback redraws LVGL, which stalls TCP — once per percent is
-        // smooth enough and keeps the upload from crawling.
         if (s_progress_cb && ota_total > 0) {
             int pct = (int)((ota_written * 100) / ota_total);
             if (pct > 99) { pct = 99; } // reserve 100% for after Update.end()

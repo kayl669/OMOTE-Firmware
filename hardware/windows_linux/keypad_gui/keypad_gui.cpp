@@ -7,38 +7,21 @@
 #include <vector>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
-#include <lvgl.h>
 
 #include "key_map.h"
 #include "../simulator_state.h"
 
 std::queue<KeyEvent> keyEventsQueue;
 
-// ---- One window for the whole remote: the picture of the keypad, with the screen behind its opening ------
-
-static const int SCREEN_W = SDL_HOR_RES;
-static const int SCREEN_H = SDL_VER_RES;
-// the opening of the picture of the keypad (transparent) where the screen is seen, in the pixels of the picture
-static const SDL_Rect SCREEN_HOLE = {12, 44, 209, 279};
-// the size of the window: the screen has its real resolution (SCREEN_W x SCREEN_H, like on the ESP32), so the opening fills it
-static const float ZOOM = (float)SCREEN_W / SCREEN_HOLE.w;
+// ---- The window of the remote: the picture of the keypad, with the outline of the keys lit by the backlight --------
 
 static SDL_Window* window = NULL;
 static SDL_Renderer* renderer = NULL;
 static SDL_Texture* keypadTexture = NULL;
 static SDL_Texture* glowTexture = NULL;
-static SDL_Texture* screenTexture = NULL;
 static std::vector<KeyPadKey> keys;
 
-static SDL_Rect imageDst, screenDst;
-
 static int backlightLevel = 0;
-static bool shownSleeping = false;
-
-static int pointerX = 0, pointerY = 0;
-static bool pointerPressed = false;
-
-static int zoomed(float value) { return (int)lroundf(value * ZOOM); }
 
 // The outline of the physical keys, found in the picture of the remote: the keys are the dark areas with their shadow (and the coloured
 // dots) which do not touch the border of the picture. A texture with a lit outline and a halo around each key is built once.
@@ -151,23 +134,13 @@ static SDL_Texture* buildGlowTexture(SDL_Renderer* renderer, SDL_Surface* pictur
   return texture;
 }
 
-// Draws everything: the keypad with the lit outline of its keys, and the screen in the middle
+// Draws the keypad with the lit outline of its keys
 static void render() {
   if (renderer == NULL) return;
-  SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-  SDL_RenderClear(renderer);
-  SDL_RenderCopy(renderer, screenTexture, NULL, &screenDst);   // seen through the opening of the picture
-  SDL_RenderCopy(renderer, keypadTexture, NULL, &imageDst);
+  SDL_RenderCopy(renderer, keypadTexture, NULL, NULL);
   if (backlightLevel > 0 && glowTexture != NULL) {
     SDL_SetTextureAlphaMod(glowTexture, (Uint8)backlightLevel);
-    SDL_RenderCopy(renderer, glowTexture, NULL, &imageDst);
-  }
-  // asleep: the screen is almost dark
-  shownSleeping = simState.sleeping;
-  if (shownSleeping) {
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 240);
-    SDL_RenderFillRect(renderer, &screenDst);
+    SDL_RenderCopy(renderer, glowTexture, NULL, NULL);
   }
   SDL_RenderPresent(renderer);
 }
@@ -178,33 +151,9 @@ void keypad_gui_showBacklight(int level) {
   render();
 }
 
-// redraws when the remote went to sleep or woke up
-void keypad_gui_refresh(void) {
-  if (simState.sleeping != shownSleeping) render();
-}
-
-// what lvgl draws: only the changed area, the whole screen is shown when the last area arrived
-void simulator_screen_update(int x1, int y1, int x2, int y2, const void* pixels, bool last) {
-  if (screenTexture == NULL) return;
-  SDL_Rect area = {x1, y1, x2 - x1 + 1, y2 - y1 + 1};
-  SDL_UpdateTexture(screenTexture, &area, pixels, area.w * (int)sizeof(lv_color_t));
-  if (last) render();
-}
-
-void simulator_screen_getPointer(int* x, int* y, bool* pressed) {
-  *x = pointerX;
-  *y = pointerY;
-  *pressed = pointerPressed;
-}
-
-// the position of the mouse in the screen of the remote (kept inside it)
-static void updatePointer(int x, int y) {
-  pointerX = std::min(std::max((x - screenDst.x) * SCREEN_W / screenDst.w, 0), SCREEN_W - 1);
-  pointerY = std::min(std::max((y - screenDst.y) * SCREEN_H / screenDst.h, 0), SCREEN_H - 1);
-}
-
-static bool insideScreen(int x, int y) {
-  return x >= screenDst.x && x < screenDst.x + screenDst.w && y >= screenDst.y && y < screenDst.y + screenDst.h;
+// the events of the window (mouse, close) are handled when they are received
+void keypad_gui_pumpEvents(void) {
+  SDL_PumpEvents();
 }
 
 // https://wrfranklin.org/Research/Short_Notes/pnpoly.html
@@ -219,14 +168,6 @@ static int pnpoly(int nvert, float *vertx, float *verty, float testx, float test
   return c;
 }
 
-// the mouse on a key of the keypad, in the coordinates of the picture. Returns false outside of the keys
-static bool toPicture(int x, int y, float* pictureX, float* pictureY) {
-  if (insideScreen(x, y)) return false;
-  *pictureX = (x - imageDst.x) / ZOOM;
-  *pictureY = (y - imageDst.y) / ZOOM;
-  return true;
-}
-
 static int event_filter(void* userdata, SDL_Event* event) {
   // Capture all window close events, and quit requests like Ctrl+C
   if (event->type == SDL_QUIT ||
@@ -236,45 +177,19 @@ static int event_filter(void* userdata, SDL_Event* event) {
     _Exit(0);
   }
 
-  switch (event->type) {
-    case SDL_MOUSEMOTION:
-      if (pointerPressed) updatePointer(event->motion.x, event->motion.y);
-      break;
-    case SDL_MOUSEBUTTONDOWN:
-    case SDL_MOUSEBUTTONUP: {
-      SDL_MouseButtonEvent* mouse = &event->button;
-      bool down = event->type == SDL_MOUSEBUTTONDOWN;
-      if (mouse->button == SDL_BUTTON_LEFT) {
-        // a touch on the screen, which ends where the button is released
-        if (down && insideScreen(mouse->x, mouse->y) && simState.sleeping) {
-          // a touch wakes the remote, and is not used for anything else, like on the device
-          simState.wakeRequested = true;
-        } else if (down && insideScreen(mouse->x, mouse->y)) {
-          pointerPressed = true;
-          updatePointer(mouse->x, mouse->y);
-        } else if (!down && pointerPressed) {
-          updatePointer(mouse->x, mouse->y);
-          pointerPressed = false;
-        }
+  if (event->type == SDL_MOUSEBUTTONDOWN || event->type == SDL_MOUSEBUTTONUP) {
+    SDL_MouseButtonEvent* mouse = &event->button;
+    for (auto const &key : keys) {
+      // Check if the mouse event is inside one of the key polygons
+      if (pnpoly(key.num_vert, key.vertx, key.verty, mouse->x, mouse->y)) {
+        KeyEvent keyEvent;
+        keyEvent.keyChar = key.key;
+        keyEvent.keyCode = key.id;
+        keyEvent.keyState = event->type == SDL_MOUSEBUTTONDOWN ? PRESSED_SIMULATOR : RELEASED_SIMULATOR;
+        keyEventsQueue.push(keyEvent);
+        break;
       }
-      float pictureX, pictureY;
-      if (toPicture(mouse->x, mouse->y, &pictureX, &pictureY)) {
-        for (auto const &key : keys) {
-          // Check if the mouse event is inside one of the key polygons
-          if (pnpoly(key.num_vert, key.vertx, key.verty, pictureX, pictureY)) {
-            KeyEvent keyEvent;
-            keyEvent.keyChar = key.key;
-            keyEvent.keyCode = key.id;
-            keyEvent.keyState = down ? PRESSED_SIMULATOR : RELEASED_SIMULATOR;
-            keyEventsQueue.push(keyEvent);
-            break;
-          }
-        }
-      }
-      break;
     }
-    default:
-      break;
   }
   // every event is handled here: nothing has to wait in the queue
   return 0;
@@ -288,27 +203,12 @@ SDL_Window* keypad_gui_setup() {
   }
   SDL_Surface* picture = SDL_ConvertSurfaceFormat(loaded, SDL_PIXELFORMAT_ARGB8888, 0);
   SDL_FreeSurface(loaded);
-  const int imageW = picture->w;
-  const int imageH = picture->h;
-  imageDst = {0, 0, zoomed(imageW), zoomed(imageH)};
-  screenDst = {zoomed(SCREEN_HOLE.x), zoomed(SCREEN_HOLE.y), SCREEN_W, SCREEN_H};
 
-  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");   // the click that gives the focus to the window is used too
-  window = SDL_CreateWindow("OMOTE simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                            imageDst.w, imageDst.h, 0);
+  window = SDL_CreateWindow("OMOTE simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, picture->w, picture->h, 0);
   renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");   // smooth, the size is not a multiple
-
   keypadTexture = SDL_CreateTextureFromSurface(renderer, picture);
-  SDL_SetTextureBlendMode(keypadTexture, SDL_BLENDMODE_BLEND);
   glowTexture = buildGlowTexture(renderer, picture);
   SDL_FreeSurface(picture);
-#if LV_COLOR_DEPTH == 32
-  const Uint32 screenFormat = SDL_PIXELFORMAT_ARGB8888;
-#else
-  const Uint32 screenFormat = SDL_PIXELFORMAT_RGB565;
-#endif
-  screenTexture = SDL_CreateTexture(renderer, screenFormat, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
 
   keys = loadKeypadMap();
   SDL_SetEventFilter(event_filter, NULL);
