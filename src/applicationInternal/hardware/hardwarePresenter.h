@@ -123,7 +123,10 @@ std::string keyboardBLE_printBonds();
 std::string keyboardBLE_getBonds();
 void keyboardBLE_deleteBonds();
 void keyboardBLE_deleteBond(int index);
+// true if a key can be sent to the address now. If not, the connection is prepared without waiting for it
 bool keyboardBLE_forceConnectionToAddress(std::string peerAddress);
+// true if a key can be sent to the address now
+bool keyboardBLE_isReady(std::string peerAddress);
 bool keyboardBLE_isAdvertising();
 bool keyboardBLE_isConnected();
 void keyboardBLE_shutdown();

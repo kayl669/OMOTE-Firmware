@@ -225,6 +225,9 @@ void keyboardBLE_deleteBond(int index) {
 bool keyboardBLE_forceConnectionToAddress(std::string peerAddress) {
   return keyboardBLE_forceConnectionToAddress_HAL(peerAddress);
 }
+bool keyboardBLE_isReady(std::string peerAddress) {
+  return keyboardBLE_isReady_HAL(peerAddress);
+}
 bool keyboardBLE_isAdvertising() {
   return keyboardBLE_isAdvertising_HAL();
 }

@@ -97,6 +97,41 @@ void register_device_keyboard_ble() {
   //register_command(&KEYBOARD_BLE_LEFT_NVIDIASHIELD   , makeCommandData(BLE_KEYBOARD, {"77:88:99:aa:bb:cc", std::to_string(KEYBOARD_BLE_LEFT)}));
 }
 
+// A key which could not be sent yet, because there is no connection. Only the last one is kept.
+static const unsigned long PENDING_KEY_TIMEOUT_MS = 30000;
+// have to wait a little bit after connecting before sending the first key, otherwise they sometimes do not work
+static const unsigned long PENDING_KEY_DELAY_MS = 2000;
+struct PendingKey {
+  bool waiting;
+  std::string address;
+  uint16_t command;
+  std::list<std::string> commandPayloads;
+  std::string additionalPayload;
+  unsigned long since;
+  unsigned long readySince; // 0 = the connection is not ready yet
+};
+static PendingKey pendingKey = {};
+
+void keyboard_ble_loop() {
+  if (!pendingKey.waiting) {return;}
+
+  if (millis() - pendingKey.since > PENDING_KEY_TIMEOUT_MS) {
+    pendingKey.waiting = false;
+    receiveBLEmessage_cb("the connection was not ready in time, the key was not sent");
+    return;
+  }
+  if (!keyboardBLE_isReady(pendingKey.address)) {
+    pendingKey.readySince = 0;
+    return;
+  }
+  if (pendingKey.readySince == 0) {
+    pendingKey.readySince = millis();
+  } else if (millis() - pendingKey.readySince >= PENDING_KEY_DELAY_MS) {
+    pendingKey.waiting = false;
+    keyboard_ble_executeCommand(pendingKey.command, pendingKey.commandPayloads, pendingKey.additionalPayload);
+  }
+}
+
 void keyboard_ble_executeCommand(uint16_t command, std::list<std::string> commandPayloads, std::string additionalPayload) {
   bool doLog = false;
 
@@ -121,11 +156,15 @@ void keyboard_ble_executeCommand(uint16_t command, std::list<std::string> comman
   omote_log_v("  address          : %s\r\n", address.c_str());
   omote_log_v("  additionalPayload: %s\r\n", additionalPayload.c_str());
 
-  // connect to a specific address, and ensure that there is a connection
+  // connect to a specific address. This does not wait for the connection, which would freeze the remote
   if (!keyboardBLE_forceConnectionToAddress(address)) {
-    omote_log_w("BLE keyboard could not be connected, cannot send key\r\n");
+    // keep the key and send it as soon as the connection is established, see keyboard_ble_loop()
+    pendingKey = {true, address, command, commandPayloads, additionalPayload, millis(), 0};
+    receiveBLEmessage_cb("connection not ready, the key is sent if it is ready within 30 s");
     return;
   }
+  // an older waiting key must not follow the one sent now
+  pendingKey.waiting = false;
 
   if (commandToBeSent == KEYBOARD_BLE_FREEBOX_UP) {
     if (doLog) {omote_log_d("UP received\r\n");}

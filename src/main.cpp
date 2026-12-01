@@ -237,6 +237,10 @@ void loop(unsigned long *pIMUTaskTimer, unsigned long *pUpdateStatusTimer) {
   if (get_irReceiverEnabled()) {
     infraredReceiver_loop();
   }
+  // send a BLE key which had to wait for the connection
+  #if (ENABLE_KEYBOARD_BLE == 1)
+  keyboard_ble_loop();
+  #endif
   // update LVGL UI
   gui_loop();
   // call mqtt loop to receive mqtt messages, if you are subscribed to some topics

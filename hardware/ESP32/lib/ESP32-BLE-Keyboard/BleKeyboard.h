@@ -16,6 +16,10 @@
 
 #include "Print.h"
 
+#include <mutex>
+#include <set>
+#include <utility>
+
 #define BLE_KEYBOARD_VERSION "0.0.4"
 #define BLE_KEYBOARD_VERSION_MAJOR 0
 #define BLE_KEYBOARD_VERSION_MINOR 0
@@ -149,10 +153,19 @@ private:
   std::string           deviceName;
   std::string           deviceManufacturer;
   uint8_t               batteryLevel;
-  bool                  _advertising = false;
-  bool                  connected = false;
-  // set while advertising for all: advertise again after a disconnect, as long as no peer got bonded
-  bool                  _advertiseUntilBonded = false;
+  // advertise as long as a new peer shall be paired
+  bool                  _pairing = false;
+  // the bonds existing when the pairing started, to recognize the new one
+  std::string           _bondsBeforePairing;
+  // advertise as long as a bonded peer is not connected
+  bool                  _reconnect = false;
+  // the advertising started last was the one for all peers
+  bool                  _advertisingForAll = false;
+  // the peer the keys are sent to. Empty: all connected peers
+  std::string           _targetAddress;
+  // which connection has subscribed to which report. Changed by the thread of the BLE stack
+  std::set<std::pair<NimBLECharacteristic*, uint16_t>> _subscriptions;
+  std::mutex            _subscriptionsMutex;
   uint32_t             _delay_ms = 7;
   void delay_ms(uint64_t ms);
 
@@ -193,8 +206,8 @@ public:
   std::string getBonds();
   void deleteBonds();
   void deleteBond(int index);
-  bool startAdvertisingIfExactlyOneBondExists();
-  bool advertiseAndWaitForConnection(std::string peerAddress);
+  void startAdvertisingIfBonded();
+  bool isReadyFor(const std::string &peerAddress);
   bool forceConnectionToAddress(std::string peerAddress);
   void set_BLEKeyboardMessage_cb(tBLEKeyboardMessage_cb pBLEKeyboardMessage_cb);
 
@@ -204,8 +217,8 @@ public:
 protected:
   #if !defined(NIMBLE_ARDUINO_2_x)
   // NimBLEServerCallbacks
-  virtual void onConnect(NimBLEServer* pServer) override;
-  virtual void onDisconnect(NimBLEServer* pServer) override;
+  virtual void onConnect(NimBLEServer* pServer, ble_gap_conn_desc* desc) override;
+  virtual void onDisconnect(NimBLEServer* pServer, ble_gap_conn_desc* desc) override;
   virtual void onAuthenticationComplete(ble_gap_conn_desc* desc) override;
   // NimBLECharacteristicCallbacks
   virtual void onWrite(NimBLECharacteristic* pCharacteristic) override;
@@ -227,7 +240,10 @@ private:
   void prepareAdvertising();
   const char* getReportName(NimBLECharacteristic* pCharacteristic);
   void announce(const char* message);
-  void checkSubscription(NimBLECharacteristic* pCharacteristic);
+  void updateAdvertising();
+  void sendToTarget(NimBLECharacteristic* pCharacteristic, const uint8_t* data, size_t length);
+  bool isSubscribed(NimBLECharacteristic* pCharacteristic, uint16_t connHandle);
+  bool isBonded(const std::string &peerAddress);
   bool isConnectedTo(const std::string &peerAddress);
   void reportAuthentication(const std::string &idAddress, bool isEncrypted, bool isBonded);
 

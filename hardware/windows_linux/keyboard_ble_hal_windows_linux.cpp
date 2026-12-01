@@ -37,6 +37,7 @@ bool keyboardBLE_forceConnectionToAddress_HAL(std::string peerAddress) {return s
 bool keyboardBLE_isReady_HAL(std::string peerAddress) {return simState.bleReady;};
 void keyboardBLE_stopPairing_HAL() {};
 std::string keyboardBLE_findReadyPeer_HAL(std::string excludedAddress) {return simState.bleReady ? "11:22:33:44:55:66" : "";};
+bool keyboardBLE_isReady_HAL(std::string peerAddress) {return true;};
 tAnnounceBLEmessage_cb thisAnnounceBLEmessage_cb = NULL;
 void set_announceBLEmessage_cb_HAL(tAnnounceBLEmessage_cb pAnnounceBLEmessage_cb) {
   // this is the callback in the commandHandler that we call from here

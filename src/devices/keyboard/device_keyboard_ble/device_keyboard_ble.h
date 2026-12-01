@@ -50,5 +50,7 @@ extern uint16_t KEYBOARD_BLE_FREEBOX_POWER;
 
 void register_device_keyboard_ble();
 void keyboard_ble_executeCommand(uint16_t command, std::list<std::string> commandPayloads, std::string additionalPayload = "");
+// has to be called regularly: sends a key which had to wait for the connection
+void keyboard_ble_loop();
 
 #endif

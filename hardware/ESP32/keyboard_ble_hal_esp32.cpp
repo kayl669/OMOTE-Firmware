@@ -57,6 +57,10 @@ bool keyboardBLE_forceConnectionToAddress_HAL(std::string peerAddress) {
   return bleKeyboard.forceConnectionToAddress(peerAddress);
 }
 
+bool keyboardBLE_isReady_HAL(std::string peerAddress) {
+  return bleKeyboard.isReadyFor(peerAddress);
+}
+
 tAnnounceBLEmessage_cb thisAnnounceBLEmessage_cb = NULL;
 void set_announceBLEmessage_cb_HAL(tAnnounceBLEmessage_cb pAnnounceBLEmessage_cb) {
   // this is the callback in the commandHandler that we call from here
@@ -169,8 +173,8 @@ void init_keyboardBLE_HAL() {
   bleKeyboard.set_BLEKeyboardMessage_cb(&keyboardBLE_BLEkeyboardMessage_cb);
   bleKeyboard.setBatteryLevel(battery_percentage);
   bleKeyboard.begin();
-  // In case only one peer is bonded, startAdvertisingForAll() is called on initialisation
-  bleKeyboard.startAdvertisingIfExactlyOneBondExists();
+  // so that the already bonded peers can connect
+  bleKeyboard.startAdvertisingIfBonded();
 }
 
 bool keyboardBLE_isAdvertising_HAL() {
