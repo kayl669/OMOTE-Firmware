@@ -827,6 +827,15 @@ void BleKeyboard::startAdvertisingForAll() {
   updateAdvertising();
 }
 
+// Ends the pairing of a new peer. Bonded peers can still connect
+void BleKeyboard::stopPairing() {
+  this->_pairing = false;
+  if (isAdvertising()) {
+    advertising->stop();
+  }
+  updateAdvertising();
+}
+
 void BleKeyboard::startAdvertisingWithWhitelist(std::string peersAllowed) {
   // All peers can see the advertising, but only peers on the whitelist are allowed to connect.
   
@@ -1049,6 +1058,19 @@ bool BleKeyboard::isReadyFor(const std::string &peerAddress) {
     }
   }
   return false;
+}
+
+// The identity address of a bonded peer which keys can be sent to now. Empty if there is none.
+std::string BleKeyboard::findReadyPeer(const std::string &excludedAddress) {
+  NimBLEServer* server = NimBLEDevice::getServer();
+  for (size_t i = 0; i < server->getConnectedCount(); i++) {
+    std::string address = server->getPeerInfo(i).getIdAddress().toString();
+    // during a pairing, the identity address is only reliable once the bond is stored
+    if (address != excludedAddress && isBonded(address) && isReadyFor(address)) {
+      return address;
+    }
+  }
+  return "";
 }
 
 // Returns true if a key can be sent to the peer now. The following keys are then sent to this peer only.

@@ -12,6 +12,9 @@ void init_hardware_general(void);
 // --- preferences ------------------------------------------------------------
 void init_preferences(void);
 void save_preferences(void);
+// BLE address of the Freebox, learned when pairing it. Empty if not paired. Saved immediately
+std::string get_freeboxBLEAddress();
+void set_freeboxBLEAddress(std::string anAddress);
 std::string get_activeScene();
 void set_activeScene(std::string anActiveScene);
 std::string get_activeGUIname();
@@ -121,12 +124,17 @@ std::string keyboardBLE_printConnectedClients();
 void keyboardBLE_disconnectAllClients();
 std::string keyboardBLE_printBonds();
 std::string keyboardBLE_getBonds();
+// also forgets the address of the Freebox
 void keyboardBLE_deleteBonds();
 void keyboardBLE_deleteBond(int index);
 // true if a key can be sent to the address now. If not, the connection is prepared without waiting for it
 bool keyboardBLE_forceConnectionToAddress(std::string peerAddress);
 // true if a key can be sent to the address now
 bool keyboardBLE_isReady(std::string peerAddress);
+// ends the pairing of a new device, bonded devices can still connect
+void keyboardBLE_stopPairing();
+// address of a bonded device, other than the excluded one, which keys can be sent to now. Empty if there is none
+std::string keyboardBLE_findReadyPeer(std::string excludedAddress);
 bool keyboardBLE_isAdvertising();
 bool keyboardBLE_isConnected();
 void keyboardBLE_shutdown();

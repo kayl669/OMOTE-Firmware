@@ -207,6 +207,8 @@ public:
   void deleteBonds();
   void deleteBond(int index);
   void startAdvertisingIfBonded();
+  void stopPairing();
+  std::string findReadyPeer(const std::string &excludedAddress);
   bool isReadyFor(const std::string &peerAddress);
   bool forceConnectionToAddress(std::string peerAddress);
   void set_BLEKeyboardMessage_cb(tBLEKeyboardMessage_cb pBLEKeyboardMessage_cb);

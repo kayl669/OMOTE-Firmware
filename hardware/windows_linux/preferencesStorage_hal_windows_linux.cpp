@@ -23,6 +23,7 @@ std::string activeGUIname;
 int activeGUIlist;
 int activeTab;
 int lastActiveGUIlistIndex;
+std::string freeboxBLEAddress;
 BacklightSignalSettings backlightSignalSettings;
 
 BacklightSignalSettings get_backlightSignalSettings_HAL() {
@@ -65,6 +66,12 @@ int get_activeTab_HAL() {
 }
 void set_activeTab_HAL(int anActiveTab) {
   activeTab = anActiveTab;
+}
+std::string get_freeboxBLEAddress_HAL() {
+  return freeboxBLEAddress;
+}
+void set_freeboxBLEAddress_HAL(std::string anAddress) {
+  freeboxBLEAddress = anAddress;
 }
 int get_lastActiveGUIlistIndex_HAL() {
   return lastActiveGUIlistIndex;

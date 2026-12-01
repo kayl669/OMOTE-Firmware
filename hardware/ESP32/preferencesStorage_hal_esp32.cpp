@@ -11,11 +11,14 @@ std::string activeGUIname;
 int activeGUIlist;
 int activeTab;
 int lastActiveGUIlistIndex;
+std::string freeboxBLEAddress;
 BacklightSignalSettings backlightSignalSettings;
 
 void init_preferences_HAL(void) {
   // Restore settings from internal flash memory
   preferences.begin("settings", false);
+  // saved on its own, see set_freeboxBLEAddress_HAL()
+  freeboxBLEAddress = std::string(preferences.getString("fbxBLEAddress").c_str());
   if (preferences.getBool("alreadySetUp")) {
     // from sleep.h
     set_wakeupByIMUEnabled_HAL(preferences.getBool("wkpByIMU"));
@@ -114,6 +117,15 @@ int get_activeTab_HAL() {
 }
 void set_activeTab_HAL(int anActiveTab) {
   activeTab = anActiveTab;
+}
+std::string get_freeboxBLEAddress_HAL() {
+  return freeboxBLEAddress;
+}
+void set_freeboxBLEAddress_HAL(std::string anAddress) {
+  freeboxBLEAddress = anAddress;
+  preferences.begin("settings", false);
+  preferences.putString("fbxBLEAddress", freeboxBLEAddress.c_str());
+  preferences.end();
 }
 int get_lastActiveGUIlistIndex_HAL() {
   return lastActiveGUIlistIndex;

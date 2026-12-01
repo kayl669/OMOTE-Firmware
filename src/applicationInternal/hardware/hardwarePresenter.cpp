@@ -26,6 +26,12 @@ void init_preferences(void) {
 void save_preferences(void) {
   save_preferences_HAL();
 };
+std::string get_freeboxBLEAddress() {
+  return get_freeboxBLEAddress_HAL();
+}
+void set_freeboxBLEAddress(std::string anAddress) {
+  set_freeboxBLEAddress_HAL(anAddress);
+}
 std::string get_activeScene() {
   return get_activeScene_HAL();
 }
@@ -218,6 +224,8 @@ std::string keyboardBLE_getBonds() {
 }
 void keyboardBLE_deleteBonds() {
   keyboardBLE_deleteBonds_HAL();
+  // the only way to start again if a device was saved under the wrong name
+  set_freeboxBLEAddress("");
 }
 void keyboardBLE_deleteBond(int index) {
   keyboardBLE_deleteBond_HAL(index);
@@ -227,6 +235,12 @@ bool keyboardBLE_forceConnectionToAddress(std::string peerAddress) {
 }
 bool keyboardBLE_isReady(std::string peerAddress) {
   return keyboardBLE_isReady_HAL(peerAddress);
+}
+void keyboardBLE_stopPairing() {
+  keyboardBLE_stopPairing_HAL();
+}
+std::string keyboardBLE_findReadyPeer(std::string excludedAddress) {
+  return keyboardBLE_findReadyPeer_HAL(excludedAddress);
 }
 bool keyboardBLE_isAdvertising() {
   return keyboardBLE_isAdvertising_HAL();

@@ -35,6 +35,8 @@ void keyboardBLE_deleteBonds_HAL();
 void keyboardBLE_deleteBond_HAL(int index);
 bool keyboardBLE_forceConnectionToAddress_HAL(std::string peerAddress);
 bool keyboardBLE_isReady_HAL(std::string peerAddress);
+void keyboardBLE_stopPairing_HAL();
+std::string keyboardBLE_findReadyPeer_HAL(std::string excludedAddress);
 typedef void (*tAnnounceBLEmessage_cb)(std::string message);
 extern tAnnounceBLEmessage_cb thisAnnounceBLEmessage_cb;
 void set_announceBLEmessage_cb_HAL(tAnnounceBLEmessage_cb pAnnounceBLEmessage_cb);

@@ -45,8 +45,16 @@ uint16_t KEYBOARD_BLE_FREEBOX_POWER               ;
 // commands with specific address
 uint16_t KEYBOARD_BLE_RIGHT_FIRETV;
 uint16_t KEYBOARD_BLE_LEFT_NVIDIASHIELD;
-const std::string tv = "58:cd:c3:cb:66:ee";
-const std::string freebox = "64:bb:1e:5f:41:61";
+// not an address, but the name of the Freebox in the commandData. Its address is learned when pairing it,
+// see keyboard_ble_startFreeboxPairing()
+const std::string freebox = "freebox";
+// address of the Freebox as long as it has not been paired with "pair Freebox"
+static const std::string DEFAULT_FREEBOX_ADDRESS = "64:bb:1e:5f:41:61";
+
+std::string keyboard_ble_getFreeboxAddress() {
+  std::string address = get_freeboxBLEAddress();
+  return (address != "") ? address : DEFAULT_FREEBOX_ADDRESS;
+}
 
 void register_device_keyboard_ble() {
   // The commandData should either
@@ -112,7 +120,44 @@ struct PendingKey {
 };
 static PendingKey pendingKey = {};
 
+// Pairing of the Freebox: it is the first bonded device which can be reached
+static const unsigned long PAIRING_TIMEOUT_MS = 180000;
+static const unsigned long PAIRING_CHECK_MS = 500;
+static bool freeboxPairing = false;
+static unsigned long pairingSince = 0;
+static unsigned long pairingLastCheck = 0;
+
+void keyboard_ble_startFreeboxPairing() {
+  freeboxPairing = true;
+  pairingSince = millis();
+  pairingLastCheck = pairingSince;
+  keyboardBLE_startAdvertisingForAll();
+}
+
+void keyboard_ble_cancelPairing() {
+  freeboxPairing = false;
+}
+
+static void pairingLoop() {
+  if (!freeboxPairing || millis() - pairingLastCheck < PAIRING_CHECK_MS) {return;}
+  pairingLastCheck = millis();
+
+  std::string address = keyboardBLE_findReadyPeer("");
+  if (address != "") {
+    freeboxPairing = false;
+    set_freeboxBLEAddress(address);
+    keyboardBLE_stopPairing();
+    receiveBLEmessage_cb("Freebox paired, address " + address + " saved");
+  } else if (millis() - pairingSince > PAIRING_TIMEOUT_MS) {
+    freeboxPairing = false;
+    keyboardBLE_stopPairing();
+    receiveBLEmessage_cb("no Freebox found, pairing stopped");
+  }
+}
+
 void keyboard_ble_loop() {
+  pairingLoop();
+
   if (!pendingKey.waiting) {return;}
 
   if (millis() - pendingKey.since > PENDING_KEY_TIMEOUT_MS) {
@@ -150,6 +195,9 @@ void keyboard_ble_executeCommand(uint16_t command, std::list<std::string> comman
   }
   if (payload != commandPayloads.end() && additionalPayload == "") {
     additionalPayload = *payload;
+  }
+  if (address == freebox) {
+    address = keyboard_ble_getFreeboxAddress();
   }
   omote_log_v("  command          : %d\r\n", command);
   omote_log_v("  commandToBeSent  : %d\r\n", commandToBeSent);

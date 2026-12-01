@@ -17,5 +17,7 @@ int get_activeGUIlist_HAL();
 void set_activeGUIlist_HAL(int anActiveGUIlist);
 int get_activeTab_HAL();
 void set_activeTab_HAL(int anActiveTab);
+std::string get_freeboxBLEAddress_HAL();
+void set_freeboxBLEAddress_HAL(std::string anAddress);
 int get_lastActiveGUIlistIndex_HAL();
 void set_lastActiveGUIlistIndex_HAL(int aGUIlistIndex);

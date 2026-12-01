@@ -61,6 +61,14 @@ bool keyboardBLE_isReady_HAL(std::string peerAddress) {
   return bleKeyboard.isReadyFor(peerAddress);
 }
 
+void keyboardBLE_stopPairing_HAL() {
+  bleKeyboard.stopPairing();
+}
+
+std::string keyboardBLE_findReadyPeer_HAL(std::string excludedAddress) {
+  return bleKeyboard.findReadyPeer(excludedAddress);
+}
+
 tAnnounceBLEmessage_cb thisAnnounceBLEmessage_cb = NULL;
 void set_announceBLEmessage_cb_HAL(tAnnounceBLEmessage_cb pAnnounceBLEmessage_cb) {
   // this is the callback in the commandHandler that we call from here

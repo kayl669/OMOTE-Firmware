@@ -52,5 +52,10 @@ void register_device_keyboard_ble();
 void keyboard_ble_executeCommand(uint16_t command, std::list<std::string> commandPayloads, std::string additionalPayload = "");
 // has to be called regularly: sends a key which had to wait for the connection
 void keyboard_ble_loop();
+// learn and save the address of the Freebox: the first bonded device which can be reached
+void keyboard_ble_startFreeboxPairing();
+void keyboard_ble_cancelPairing();
+// the saved address of the Freebox, or the default one
+std::string keyboard_ble_getFreeboxAddress();
 
 #endif

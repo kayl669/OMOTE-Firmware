@@ -97,6 +97,7 @@ static void BLEpairing_event_cb(lv_event_t* e) {
     case 1: {
       omote_log_d("BLE pairing: advertising stopped\r\n");
       logTextAdd("advertising stopped\n");
+      keyboard_ble_cancelPairing();
       keyboardBLE_stopAdvertising();
       break;
     }
@@ -127,6 +128,12 @@ static void BLEpairing_event_cb(lv_event_t* e) {
       confirmationDialog_deleteBonds = lv_msgbox_create(NULL, "Confirmation", "Really delete all bonds?", btns, false);
       lv_obj_center(confirmationDialog_deleteBonds);
       lv_obj_add_event_cb(confirmationDialog_deleteBonds, confirmationDialog_deleteBonds_cb, LV_EVENT_VALUE_CHANGED, NULL);
+      break;
+    }
+    case 8: {
+      omote_log_d("BLE pairing: Freebox pairing started\r\n");
+      logTextAdd("Freebox pairing: add the remote on the Freebox\n");
+      keyboard_ble_startFreeboxPairing();
       break;
     }
   }
@@ -231,7 +238,11 @@ void create_tab_content_blepairing(lv_obj_t* tab) {
   create_button       (tab, 100,  24,   0,  90, "print bonds",    5, BUTTON_BLUE);
   create_button       (tab, 100,  24, 112,  90, "delete bonds",   6, BUTTON_RED);
 
-  create_textarea     (tab, 212, 124,   0, 120                     );
+  create_button       (tab, 100,  24,   0, 120, "pair Freebox",   8, BUTTON_GREEN);
+
+  create_textarea     (tab, 212,  94,   0, 150                     );
+  std::string freeboxAddress = keyboard_ble_getFreeboxAddress();
+  logTextAdd("Freebox: " + (freeboxAddress== "" ? std::string("not paired") : freeboxAddress) + "\n");
 
   // Create a shared event for all buttons inside container
   lv_obj_add_event_cb(tab, BLEpairing_event_cb, LV_EVENT_CLICKED, NULL);
