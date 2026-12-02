@@ -83,6 +83,15 @@ static bool start_wifi_with_effective_credentials() {
   return true;
 }
 
+std::string getWifiSsid_HAL() {
+  return WiFi.isConnected() ? std::string(WiFi.SSID().c_str()) : std::string("");
+}
+std::string getLocalIp_HAL() {
+  return WiFi.isConnected() ? std::string(WiFi.localIP().toString().c_str()) : std::string("");
+}
+int getWifiRssi_HAL() {
+  return WiFi.isConnected() ? WiFi.RSSI() : 0;
+}
 bool getIsWifiConnected_HAL() {
   return isWifiConnected;
 }

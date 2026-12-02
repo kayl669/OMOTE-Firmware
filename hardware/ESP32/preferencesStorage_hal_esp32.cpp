@@ -133,3 +133,17 @@ int get_lastActiveGUIlistIndex_HAL() {
 void set_lastActiveGUIlistIndex_HAL(int aGUIlistIndex) {
   lastActiveGUIlistIndex = aGUIlistIndex;
 }
+
+int get_uiSetting_HAL(const char* key, int defaultValue) {
+  Preferences uiPreferences;
+  uiPreferences.begin("uitheme", true);
+  int value = uiPreferences.getInt(key, defaultValue);
+  uiPreferences.end();
+  return value;
+}
+void set_uiSetting_HAL(const char* key, int value) {
+  Preferences uiPreferences;
+  uiPreferences.begin("uitheme", false);
+  uiPreferences.putInt(key, value);
+  uiPreferences.end();
+}

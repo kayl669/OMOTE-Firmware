@@ -1,3 +1,4 @@
+#include "applicationInternal/gui/guiTheme.h"
 #include <mutex>
 #include <sstream>
 #include <lvgl.h>
@@ -204,6 +205,7 @@ void create_dropdownPeers(lv_obj_t* tab, lv_coord_t width, lv_coord_t height, lv
   lv_obj_set_size(dropdownPeers, width, height);
   lv_obj_set_style_pad_top(dropdownPeers, 5, LV_PART_MAIN);
   // font size of dropdown when it is closed
+  guiTheme_styleDropdown(dropdownPeers);
   lv_obj_set_style_text_font(dropdownPeers, &lv_font_montserrat_10, LV_PART_MAIN);
   // font size of the list of the dropdown, when it is opened
   lv_obj_set_style_text_font(lv_dropdown_get_list(dropdownPeers), &lv_font_montserrat_10, LV_PART_MAIN);
@@ -222,10 +224,15 @@ void create_textarea(lv_obj_t* tab, lv_coord_t width, lv_coord_t height, lv_coor
   lv_obj_set_size(logText, width, height);
   lv_obj_set_style_pad_all(logText, 0, LV_PART_MAIN);
   lv_obj_set_style_text_font(logText, &lv_font_montserrat_10, LV_PART_MAIN);
-
+  #if (GUI_THEME_OPENREMOTE == 1)
+  guiTheme_styleSettingsCard(logText);
+  lv_obj_set_style_pad_all(logText, 6, LV_PART_MAIN);
+  lv_obj_set_style_text_color(logText, lv_color_make(190, 202, 222), LV_PART_MAIN);
+  #endif
 }
 
 void create_tab_content_blepairing(lv_obj_t* tab) {
+  guiTheme_applySettingsBackground(tab);
   // one color for all buttons, red for the ones asking for a confirmation
   create_button       (tab, 100,  24,   0,   0, "start advert.",  0, BUTTON_BLUE);
   create_button       (tab, 100,  24, 112,   0, "stop advert.",   1, BUTTON_BLUE);

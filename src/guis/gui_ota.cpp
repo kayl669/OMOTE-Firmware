@@ -1,3 +1,4 @@
+#include "applicationInternal/gui/guiTheme.h"
 #include "guis/gui_ota.h"
 
 #if (ENABLE_OTA == 1)
@@ -26,6 +27,9 @@ void ota_gui_start(void) {
     lv_obj_set_pos(ota_overlay, 0, 0);
     lv_obj_set_style_bg_color(ota_overlay, lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(ota_overlay, LV_OPA_COVER, LV_PART_MAIN);
+#if (GUI_THEME_OPENREMOTE == 1)
+    guiTheme_applySettingsBackground(ota_overlay);   // the storm gradient
+#endif
     lv_obj_set_style_border_width(ota_overlay, 0, LV_PART_MAIN);
     lv_obj_clear_flag(ota_overlay, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -39,7 +43,9 @@ void ota_gui_start(void) {
     lv_obj_set_size(ota_bar, 200, 16);
     lv_bar_set_range(ota_bar, 0, 100);
     lv_bar_set_value(ota_bar, 0, LV_ANIM_OFF);
+#if (GUI_THEME_OPENREMOTE != 1)
     lv_obj_set_style_bg_color(ota_bar, lv_color_hex(0x505050), LV_PART_MAIN);
+#endif
     lv_obj_align(ota_bar, LV_ALIGN_CENTER, 0, -20);
 
     ota_pct_lbl = lv_label_create(ota_overlay);

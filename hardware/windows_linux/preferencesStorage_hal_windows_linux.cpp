@@ -79,3 +79,13 @@ int get_lastActiveGUIlistIndex_HAL() {
 void set_lastActiveGUIlistIndex_HAL(int aGUIlistIndex) {
   lastActiveGUIlistIndex = aGUIlistIndex;
 }
+
+#include <map>
+static std::map<std::string, int> uiSettings;
+int get_uiSetting_HAL(const char* key, int defaultValue) {
+  auto it = uiSettings.find(key);
+  return it == uiSettings.end() ? defaultValue : it->second;
+}
+void set_uiSetting_HAL(const char* key, int value) {
+  uiSettings[key] = value;
+}

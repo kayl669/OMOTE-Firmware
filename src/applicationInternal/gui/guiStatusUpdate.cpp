@@ -3,6 +3,7 @@
 #include "applicationInternal/memoryUsage.h"
 #include "guis/gui_settings.h"
 #include "applicationInternal/gui/guiBase.h"
+#include "applicationInternal/gui/guiTheme.h"
 
 // --- regularly update hardware values and update GUI, used by "main.cpp" ----
 void updateBatteryStatusOnGUI() {
@@ -30,6 +31,16 @@ void updateBatteryStatusOnGUI() {
       buffer2[i] = ',';
     }
   }
+
+  guiTheme_updateBattery(battery_percentage, battery_ischarging);
+  // the USB cable has just been plugged in: show it for a moment (not at boot)
+  static bool chargingKnown = false;
+  static bool chargingBefore = false;
+  if (chargingKnown && battery_ischarging && !chargingBefore) {
+    guiTheme_showUsbConnected(battery_percentage);
+  }
+  chargingBefore = battery_ischarging;
+  chargingKnown = true;
 
   #if (OMOTE_HARDWARE_REV >= 4)
     if (battery_ischarging /*|| (!battery_ischarging && getBatteryVoltage() > 4350)*/){

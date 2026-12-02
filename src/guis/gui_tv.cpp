@@ -1,3 +1,5 @@
+#include "applicationInternal/gui/guiTheme.h"
+#include "applicationInternal/gui/guiMemoryOptimizer.h"
 #include <lvgl.h>
 #include "applicationInternal/gui/guiBase.h"
 #include "applicationInternal/gui/guiRegistry.h"
@@ -17,9 +19,16 @@
 #endif
 
 static const char * tab_names[] = {"TV", "Bose", "Maison", "Freebox", "Bluray", "Console"};
+// what the tab bar shows for each tab: an icon for TV, Maison and Bluray (the title keeps the name)
+#if (GUI_THEME_OPENREMOTE == 1)
+static const char * tab_labels[] = {" ", LV_SYMBOL_AUDIO, LV_SYMBOL_HOME, LV_SYMBOL_PLAY, LV_SYMBOL_VIDEO, " "};
+#else
+static const char * const * const tab_labels = tab_names;
+#endif
 // accent color of each tab, same order as tab_names
 static const uint32_t tab_colors[] = {BUTTON_BLUE, BUTTON_ORANGE, BUTTON_GREEN, BUTTON_PINK, BUTTON_PURPLE, BUTTON_TEAL};
 const int maxTab = 3;
+static lv_obj_t* tabIcons[maxTab] = {NULL};   // drawn icons over the tabs of the tab bar
 int currentStartTab = 0;
 int currentIndex = 0;
 lv_obj_t* tv_tabview = NULL;
@@ -40,8 +49,22 @@ static void applyTabColor(int index) {
   lv_obj_t * btns = lv_tabview_get_tab_btns(tv_tabview);
   lv_obj_set_style_bg_color(btns, lv_color_hex(color), LV_PART_ITEMS | LV_STATE_CHECKED);
   lv_obj_set_style_bg_color(btns, lv_color_hex(color), LV_PART_ITEMS | LV_STATE_FOCUSED);
+#if (GUI_THEME_OPENREMOTE == 1)
+  // the selected tab looks like the action buttons (gradient, rounded) without the border
+  for (lv_state_t state : {LV_STATE_CHECKED, LV_STATE_FOCUSED}) {
+    lv_obj_set_style_bg_grad_color(btns, lv_color_darken(lv_color_hex(color), LV_OPA_40), LV_PART_ITEMS | state);
+    lv_obj_set_style_bg_grad_dir(btns, LV_GRAD_DIR_VER, LV_PART_ITEMS | state);
+    lv_obj_set_style_radius(btns, 12, LV_PART_ITEMS | state);
+    lv_obj_set_style_border_width(btns, 0, LV_PART_ITEMS | state);
+    lv_obj_set_style_shadow_width(btns, 0, LV_PART_ITEMS | state);
+  }
+#endif
   setButtonColor(prevButton, color);
   setButtonColor(nextButton, color);
+}
+
+const char* gui_tv_getSelectedTabName(void) {
+  return tab_names[currentStartTab + currentIndex];
 }
 
 void changed_event_cb(lv_event_t* e) {
@@ -57,11 +80,18 @@ void changed_event_cb(lv_event_t* e) {
     lv_obj_set_size(tabContainer, SCR_WIDTH, tabviewHeight - 35);
     lv_obj_align(tabContainer, LV_ALIGN_TOP_LEFT, 0, 0);
     lv_obj_set_style_bg_color(tabContainer, lv_color_black(), LV_PART_MAIN);
+    guiTheme_makeTransparent(tabContainer);
+    lv_obj_set_scrollbar_mode(tabContainer, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_style_pad_row(tabContainer, 5, LV_PART_MAIN);   // tighter rows: all the buttons fit without scrolling
 
     currentIndex = lv_tabview_get_tab_act(tv_tabview);
     int index = currentStartTab + currentIndex;
     set_activeTab_HAL(index);
     applyTabColor(index);
+    // the page title is the text of the selected tab
+    if (gui_memoryOptimizer_getActiveGUIname() == tabName_tv) {
+      guiTheme_setTitle(tab_names[index], 0);
+    }
     switch(index) {
       case 0: {
         fillTabTV(tabContainer);
@@ -97,8 +127,25 @@ void updateTab() {
     currentIndex = saveIndex - currentStartTab;
   }
   for (int i = 0; i < maxTab; i++) {
-    lv_tabview_rename_tab(tv_tabview, i, tab_names[currentStartTab + i]);
+    lv_tabview_rename_tab(tv_tabview, i, tab_labels[currentStartTab + i]);
   }
+#if (GUI_THEME_OPENREMOTE == 1)
+  // the TV and Bose tabs show a drawn icon put over their (empty) button
+  for (int i = 0; i < maxTab; i++) {
+    if (tabIcons[i] != NULL && lv_obj_is_valid(tabIcons[i])) lv_obj_del(tabIcons[i]);
+    tabIcons[i] = NULL;
+    const char* name = tab_names[currentStartTab + i];
+    lv_obj_t* btns = lv_tabview_get_tab_btns(tv_tabview);
+    const int slotWidth = (SCR_WIDTH - 70) / maxTab;
+    const int size = 30;
+    if (strcmp(name, "TV") == 0) tabIcons[i] = guiTheme_createTvIcon(btns, size);
+    else if (strcmp(name, "Console") == 0) tabIcons[i] = guiTheme_createGamepadIcon(btns, size);
+    if (tabIcons[i] != NULL) {
+      lv_obj_set_pos(tabIcons[i], i * slotWidth + (slotWidth - size) / 2, (35 - size) / 2);
+      lv_obj_move_foreground(tabIcons[i]);
+    }
+  }
+#endif
   lv_tabview_set_act(tv_tabview, currentIndex, LV_ANIM_ON);
   changed_event_cb(NULL);
 }
@@ -526,6 +573,20 @@ void createButton(lv_obj_t *tab, uint8_t col, uint8_t col_span, uint8_t row, uin
 #ifdef drawRedBorderAroundMainWidgets
   lv_obj_add_style(obj, &style_red_border, LV_PART_MAIN);
 #endif
+  if (text.rfind("Hdmi", 0) == 0 && text.size() > 4) {
+    // the word HDMI in a small font just above the number of the socket
+    lv_obj_set_layout(obj, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(obj, 0, LV_PART_MAIN);
+    lv_obj_set_style_pad_row(obj, -1, LV_PART_MAIN);
+    lv_obj_t* hdmiWord = lv_label_create(obj);
+    lv_label_set_text(hdmiWord, "HDMI");
+    lv_obj_set_style_text_font(hdmiWord, &lv_font_montserrat_10, LV_PART_MAIN);
+    lv_obj_t* hdmiNumber = lv_label_create(obj);
+    lv_label_set_text(hdmiNumber, text.c_str() + 4);
+    return;
+  }
   lv_obj_t* label = lv_label_create(obj);
   lv_label_set_text(label, text.c_str());
   lv_obj_center(label);
@@ -546,6 +607,7 @@ void fillTabTV(lv_obj_t *tab) {
   lv_obj_set_style_border_width(tab, 0, LV_PART_MAIN);
   lv_obj_set_style_grid_column_dsc_array(tab, col_dsc, 0);
   lv_obj_set_style_grid_row_dsc_array(tab, row_dsc, 0);
+  lv_obj_set_style_translate_x(tab, -3, LV_PART_MAIN);
   lv_obj_set_layout(tab, LV_LAYOUT_GRID);
 
   lv_obj_t *menuLabel = lv_label_create(tab);
@@ -615,6 +677,7 @@ void fillTabHome(lv_obj_t *tab) {
   lv_obj_set_style_border_width(tab, 0, LV_PART_MAIN);
   lv_obj_set_style_grid_column_dsc_array(tab, col_dsc, 0);
   lv_obj_set_style_grid_row_dsc_array(tab, row_dsc, 0);
+  lv_obj_set_style_translate_x(tab, 3, LV_PART_MAIN);
   lv_obj_set_layout(tab, LV_LAYOUT_GRID);
 
   lv_obj_t *menuLabel = lv_label_create(tab);
@@ -707,6 +770,7 @@ void fillTabFreebox(lv_obj_t *tab) {
   lv_obj_set_style_border_width(tab, 0, LV_PART_MAIN);
   lv_obj_set_style_grid_column_dsc_array(tab, col_dsc, 0);
   lv_obj_set_style_grid_row_dsc_array(tab, row_dsc, 0);
+  lv_obj_set_style_translate_x(tab, -3, LV_PART_MAIN);
   lv_obj_set_layout(tab, LV_LAYOUT_GRID);
 
   lv_obj_t *menuLabel = lv_label_create(tab);
@@ -738,11 +802,12 @@ void fillTabFreebox(lv_obj_t *tab) {
 
 void fillTabConsole(lv_obj_t *tab) {
   static lv_coord_t col_dsc[] = {
-    0, LV_GRID_FR(1), 0, LV_GRID_TEMPLATE_LAST
-  }; // equal x distribution
-  static lv_coord_t row_dsc[] = {5, 55, 55, 55, LV_GRID_TEMPLATE_LAST};
-  // manual y distribution to compress the grid a bit
+    40, LV_GRID_FR(1), 40, LV_GRID_TEMPLATE_LAST
+  }; // narrower buttons, centred
+  static lv_coord_t row_dsc[] = {5, 44, 44, 44, LV_GRID_TEMPLATE_LAST};
+  // smaller buttons with more space between them
   lv_obj_set_style_pad_all(tab, 0, LV_PART_MAIN);
+  lv_obj_set_style_pad_row(tab, 18, LV_PART_MAIN);
   lv_obj_set_style_shadow_width(tab, 0, LV_PART_MAIN);
   lv_obj_set_style_border_width(tab, 0, LV_PART_MAIN);
   lv_obj_set_style_grid_column_dsc_array(tab, col_dsc, 0);
@@ -821,12 +886,23 @@ void create_tab_content_tv(lv_obj_t* tab) {
 
   lv_obj_set_style_bg_color(btns, lv_color_black(), 0);
   lv_obj_set_style_text_color(btns, color_primary, 0);
+  #if (GUI_THEME_OPENREMOTE == 1)
+  // the wallpaper shows through the tab bar and the pages; the bar itself is transparent
+  guiTheme_makeTransparent(tv_tabview);
+  guiTheme_makeTransparent(lv_tabview_get_content(tv_tabview));
+  lv_obj_set_style_bg_opa(btns, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_text_color(btns, lv_color_make(190, 202, 222), 0);
+  #endif
   lv_obj_set_style_border_side(btns, LV_BORDER_SIDE_NONE, LV_PART_ITEMS | LV_STATE_CHECKED);
 
+  for (int i = 0; i < maxTab; i++) tabIcons[i] = NULL;
   tabContainer = lv_obj_create(tab);
   lv_obj_set_size(tabContainer, SCR_WIDTH, tabviewHeight - 35);
   lv_obj_align(tabContainer, LV_ALIGN_TOP_LEFT, 0, 0);
   lv_obj_set_style_bg_color(tabContainer, lv_color_black(), LV_PART_MAIN);
+  guiTheme_makeTransparent(tabContainer);
+  lv_obj_set_scrollbar_mode(tabContainer, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_set_style_pad_row(tabContainer, 5, LV_PART_MAIN);
   updateTab();
 }
 

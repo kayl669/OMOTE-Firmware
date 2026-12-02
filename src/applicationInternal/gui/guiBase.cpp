@@ -4,6 +4,7 @@
 #include "applicationInternal/hardware/hardwarePresenter.h"
 #include "applicationInternal/memoryUsage.h"
 #include "applicationInternal/gui/guiMemoryOptimizer.h"
+#include "applicationInternal/gui/guiTheme.h"
 // for changing to scene Selection gui
 #include "applicationInternal/commandHandler.h"
 #include "applicationInternal/omote_log.h"
@@ -53,6 +54,9 @@ void setButtonColor(lv_obj_t* button, uint32_t color) {
   lv_obj_set_style_bg_grad_color(button, lv_color_darken(base, LV_OPA_40), LV_PART_MAIN);
   lv_obj_set_style_bg_grad_dir(button, LV_GRAD_DIR_VER, LV_PART_MAIN);
   lv_obj_set_style_text_color(button, lv_color_white(), LV_PART_MAIN);
+  #if (GUI_THEME_OPENREMOTE == 1)
+  guiTheme_styleActionButton(button);
+  #endif
 }
 
 // callback when pageIndicator prev or next was clicked
@@ -77,6 +81,13 @@ void sceneLabel_or_pageIndicator_event_cb(lv_event_t* e) {
 void screen_gesture_event_cb(lv_event_t* e) {
   lv_obj_t* screen = lv_event_get_current_target(e);
   lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_get_act());
+  #if (GUI_THEME_OPENREMOTE == 1)
+  // horizontal flick: page transition in the chosen swipe style (not in Glide)
+  if (guiTheme_onSwipeGesture(dir)) {
+    lv_indev_wait_release(lv_indev_get_act());
+    return;
+  }
+  #endif
   if (dir == LV_DIR_BOTTOM) {
     omote_log_d("- Scene selection: swipe down received for navigating to scene selection page\r\n");
     executeCommand(SCENE_SELECTION);
@@ -86,6 +97,10 @@ void screen_gesture_event_cb(lv_event_t* e) {
 // Set the page indicator (panel) scroll position relative to the tabview content scroll position
 // this is a callback if the CONTENT of the tabview is scrolled (LV_EVENT_SCROLL)
 void tabview_content_is_scrolling_event_cb(lv_event_t* e){
+  #if (GUI_THEME_OPENREMOTE == 1)
+  // page title and page dots follow the swipe
+  guiTheme_onTabScroll(lv_obj_get_scroll_x(lv_event_get_target(e)));
+  #endif
   if (panel == NULL) { return;}
 
   float bias = float(150.0 + 8.0) / SCR_WIDTH;
@@ -157,6 +172,8 @@ void init_gui(void) {
   lv_init();
 
   init_lvgl_hardware();
+  // every button, slider, switch and dropdown follows the OpenRemote look from here on
+  guiTheme_installLvglTheme();
 
   // -- draw red border around the main widgets -------------------------------------------------------------
   if (!global_styles_already_initialized) {
@@ -175,6 +192,9 @@ void init_gui(void) {
   }
   // Set the background color -------------------------------------------------------------------------------
   lv_obj_set_style_bg_color(lv_scr_act(), lv_color_black(), LV_PART_MAIN);
+  guiTheme_loadSettings();
+  // wallpaper behind everything (created first, so it stays under the tabview and the status bar)
+  guiTheme_applyWallpaper();
   // set default height and position of main widgets
   setMainWidgetsHeightAndPosition();
   // On startup, set current GUIname and GUIlist according to last state before going to sleep
@@ -203,7 +223,11 @@ void setMainWidgetsHeightAndPosition() {
   memoryUsageBarTop    = 0;
   memoryUsageBarHeight = getShowMemoryUsage() ? 14 : 0;
   statusbarTop         = memoryUsageBarTop + memoryUsageBarHeight;
+#if (GUI_THEME_OPENREMOTE == 1)
+  statusbarHeight      = 36;   // room for the page title and the status pill
+#else
   statusbarHeight      = 20;
+#endif
   tabviewTop           = statusbarTop + statusbarHeight;
   tabviewHeight        = SCR_HEIGHT - memoryUsageBarHeight - statusbarHeight - panelHeight;
   labelsPositionTop    = -2;
@@ -271,7 +295,26 @@ void init_gui_status_bar() {
   lv_obj_set_style_radius(statusbar, 0, LV_PART_MAIN);
   lv_obj_set_style_pad_all(statusbar, 0, LV_PART_MAIN);
   lv_obj_align(statusbar, LV_ALIGN_TOP_MID, 0, statusbarTop);
-
+  #if (GUI_THEME_OPENREMOTE == 1)
+  // transparent bar: the wallpaper shows through. Title on the left, status pill on the right.
+  guiTheme_makeTransparent(statusbar);
+  guiTheme_createTitle(statusbar);
+  guiTheme_createStatusPill(statusbar, &WifiLabel, &BluetoothLabel, &TimeLabel);
+  // current scene, small, under the title. Tap it to go to the scene selection
+  SceneLabel = lv_label_create(statusbar);
+  lv_label_set_text(SceneLabel, "");
+  lv_label_set_long_mode(SceneLabel, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(SceneLabel, 114);
+  lv_obj_set_pos(SceneLabel, 9, 26);
+  lv_obj_set_style_text_font(SceneLabel, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_opa(SceneLabel, 166, LV_PART_MAIN);
+  lv_obj_add_flag(SceneLabel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_user_data(SceneLabel,(void *)(intptr_t)0);
+  lv_obj_add_event_cb(SceneLabel, sceneLabel_or_pageIndicator_event_cb, LV_EVENT_CLICKED, NULL);
+  // the battery is a drawn icon in the pill, see guiTheme_updateBattery()
+  BattPercentageLabel = NULL;
+  BattIconLabel = NULL;
+  #else
   int labelsPositionTopStatusbar = labelsPositionTop + 3;
   // WiFi -------------------------------------------------------------------------
   WifiLabel = lv_label_create(statusbar);
@@ -283,14 +326,12 @@ void init_gui_status_bar() {
   lv_label_set_text(BluetoothLabel, "");
   lv_obj_align(BluetoothLabel, LV_ALIGN_TOP_LEFT, 20, labelsPositionTopStatusbar);
   lv_obj_set_style_text_font(BluetoothLabel, &lv_font_montserrat_12, LV_PART_MAIN);
-  // Scene ------------------------------------------------------------------------
+  // Time -------------------------------------------------------------------------
   TimeLabel = lv_label_create(statusbar);
   lv_label_set_text(TimeLabel, "");
   lv_obj_align(TimeLabel, LV_ALIGN_TOP_LEFT, 30, labelsPositionTopStatusbar);
   lv_obj_set_style_text_font(TimeLabel, &lv_font_montserrat_12, LV_PART_MAIN);
   lv_obj_add_flag(TimeLabel, LV_OBJ_FLAG_CLICKABLE);
-//  lv_obj_set_user_data(TimeLabel,(void *)(intptr_t)0);
-//  lv_obj_add_event_cb(TimeLabel, TimeLabel_or_pageIndicator_event_cb, LV_EVENT_CLICKED, NULL);
   // Scene ------------------------------------------------------------------------
   SceneLabel = lv_label_create(statusbar);
   lv_label_set_text(SceneLabel, "");
@@ -299,7 +340,6 @@ void init_gui_status_bar() {
   lv_obj_add_flag(SceneLabel, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_user_data(SceneLabel,(void *)(intptr_t)0);
   lv_obj_add_event_cb(SceneLabel, sceneLabel_or_pageIndicator_event_cb, LV_EVENT_CLICKED, NULL);
-
   // Battery ----------------------------------------------------------------------
   BattPercentageLabel = lv_label_create(statusbar);
   lv_label_set_text(BattPercentageLabel, "");
@@ -309,7 +349,7 @@ void init_gui_status_bar() {
   lv_label_set_text(BattIconLabel, LV_SYMBOL_BATTERY_EMPTY);
   lv_obj_align(BattIconLabel, LV_ALIGN_TOP_RIGHT, 0, labelsPositionTopStatusbar -1);
   lv_obj_set_style_text_font(BattIconLabel, &lv_font_montserrat_16, LV_PART_MAIN);
-
+  #endif
 }
 
 bool get_valid_local_time(struct tm* out_tm) {
@@ -404,6 +444,15 @@ void guis_doTabCreationOnStartup() {
 void guis_doTabCreationAfterSliding(int newTabID) {
   gui_memoryOptimizer_afterSliding(&tabview, &panel, &img1, &img2, newTabID);
   doLogMemoryUsage();
+}
+// 6. rebuild the pages, called by the theme after a change of colours or sizes
+static void guis_rebuildAsync(void* unused) {
+  gui_memoryOptimizer_recreateTabs(&tabview, &panel, &img1, &img2);
+  doLogMemoryUsage();
+}
+void guis_doTabRecreation() {
+  // asynchronous: the page that triggered it can be the one that is deleted
+  lv_async_call(guis_rebuildAsync, NULL);
 }
 // 3. after gui list has changed (called by handleScene()), when switching between main_gui_list and scene specific list. Will show first GUi in list
 void guis_doTabCreationAfterGUIlistChanged(GUIlists newGUIlist) {

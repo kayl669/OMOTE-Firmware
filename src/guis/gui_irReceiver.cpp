@@ -3,6 +3,7 @@
 #include "applicationInternal/hardware/hardwarePresenter.h"
 #include "applicationInternal/gui/guiBase.h"
 #include "applicationInternal/gui/guiRegistry.h"
+#include "applicationInternal/gui/guiTheme.h"
 #include "applicationInternal/omote_log.h"
 #include "guis/gui_irReceiver.h"
 
@@ -110,6 +111,16 @@ static void IRReceiverOnSetting_event_cb(lv_event_t* e){
   }
 }
 
+// card/switch look: OpenRemote "Stormy" theme or the original OMOTE grey
+static void styleIrBox(lv_obj_t* box) {
+#if (GUI_THEME_OPENREMOTE == 1)
+  guiTheme_styleSettingsCard(box);
+#else
+  lv_obj_set_style_bg_color(box, color_primary, LV_PART_MAIN);
+  lv_obj_set_style_border_width(box, 0, LV_PART_MAIN);
+#endif
+}
+
 void create_tab_content_irReceiver(lv_obj_t* tab) {
 
   // Add content to the irReceiver tab
@@ -117,11 +128,11 @@ void create_tab_content_irReceiver(lv_obj_t* tab) {
   lv_obj_set_layout(tab, LV_LAYOUT_FLEX);
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_scrollbar_mode(tab, LV_SCROLLBAR_MODE_ACTIVE);
+  guiTheme_applySettingsBackground(tab);
 
   menuBoxToggle = lv_obj_create(tab);
   lv_obj_set_size(menuBoxToggle, lv_pct(100), 48);
-  lv_obj_set_style_bg_color(menuBoxToggle, color_primary, LV_PART_MAIN);
-  lv_obj_set_style_border_width(menuBoxToggle, 0, LV_PART_MAIN);
+  styleIrBox(menuBoxToggle);
 
   lv_obj_t* menuLabel = lv_label_create(menuBoxToggle);
   lv_label_set_text(menuLabel, "Turn on IR receiver");
@@ -129,13 +140,16 @@ void create_tab_content_irReceiver(lv_obj_t* tab) {
   lv_obj_t* irReceiverToggle = lv_switch_create(menuBoxToggle);
   lv_obj_set_size(irReceiverToggle, 40, 22);
   lv_obj_align(irReceiverToggle, LV_ALIGN_TOP_RIGHT, 0, 0);
+#if (GUI_THEME_OPENREMOTE == 1)
+  guiTheme_styleSwitch(irReceiverToggle);
+#else
   lv_obj_set_style_bg_color(irReceiverToggle, lv_color_hex(0x505050), LV_PART_MAIN);
+#endif
   lv_obj_add_event_cb(irReceiverToggle, IRReceiverOnSetting_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
   menuBoxMessages = lv_obj_create(tab);
   lv_obj_set_size(menuBoxMessages, lv_pct(100), 77); // 125
-  lv_obj_set_style_bg_color(menuBoxMessages, color_primary, LV_PART_MAIN);
-  lv_obj_set_style_border_width(menuBoxMessages, 0, LV_PART_MAIN);
+  styleIrBox(menuBoxMessages);
   
   for (int i=0; i<maxCountMessages; i++) {
     irReceivedMessage[i] = lv_label_create(menuBoxMessages);
@@ -161,10 +175,12 @@ void create_tab_content_irReceiver(lv_obj_t* tab) {
   // Show MQTT messages we subscribed to ------------------------------------------------------
   menuLabel = lv_label_create(tab);
   lv_label_set_text(menuLabel, "MQTT messages arrived");
+#if (GUI_THEME_OPENREMOTE == 1)
+  guiTheme_styleSectionLabel(menuLabel);
+#endif
   lv_obj_t* menuBox = lv_obj_create(tab);
   lv_obj_set_size(menuBox, lv_pct(100), 46);
-  lv_obj_set_style_bg_color(menuBox, color_primary, LV_PART_MAIN);
-  lv_obj_set_style_border_width(menuBox, 0, LV_PART_MAIN);
+  styleIrBox(menuBox);
   
   objMQTTmessageReceivedTopic = lv_label_create(menuBox);
   lv_label_set_text(objMQTTmessageReceivedTopic, "");

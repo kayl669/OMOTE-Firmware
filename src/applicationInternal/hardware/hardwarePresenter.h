@@ -13,6 +13,9 @@ void init_hardware_general(void);
 void init_preferences(void);
 void save_preferences(void);
 // BLE address of the Freebox, learned when pairing it. Empty if not paired. Saved immediately
+// small integer settings of the user interface, saved immediately
+int get_uiSetting(const char* key, int defaultValue);
+void set_uiSetting(const char* key, int value);
 std::string get_freeboxBLEAddress();
 void set_freeboxBLEAddress(std::string anAddress);
 std::string get_activeScene();
@@ -159,6 +162,9 @@ void init_lvgl_hardware();
 void init_mqtt(void);
 // used by "commandHandler.cpp", "sleep.cpp"
 bool getIsWifiConnected();
+std::string getWifiSsid();
+std::string getLocalIp();
+int getWifiRssi();
 void mqtt_loop();
 bool publishMQTTMessage(const char *topic, const char *payload);
 void wifi_shutdown();

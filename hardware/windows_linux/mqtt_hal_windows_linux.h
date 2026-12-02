@@ -4,6 +4,9 @@
 
 void init_mqtt_HAL(void);
 bool getIsWifiConnected_HAL();
+std::string getWifiSsid_HAL();
+std::string getLocalIp_HAL();
+int getWifiRssi_HAL();
 void mqtt_loop_HAL();
 bool publishMQTTMessage_HAL(const char *topic, const char *payload);
 void wifi_request_time_sync_HAL();

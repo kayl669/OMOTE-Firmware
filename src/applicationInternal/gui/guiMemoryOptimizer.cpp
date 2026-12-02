@@ -2,6 +2,7 @@
 #include "applicationInternal/gui/guiBase.h"
 #include "applicationInternal/gui/guiMemoryOptimizer.h"
 #include "applicationInternal/gui/guiRegistry.h"
+#include "applicationInternal/gui/guiTheme.h"
 #include "applicationInternal/hardware/hardwarePresenter.h"
 #include "applicationInternal/scenes/sceneRegistry.h"
 #include "applicationInternal/omote_log.h"
@@ -69,6 +70,16 @@ void gui_memoryOptimizer_setLastActiveGUIlistIndex(int aGUIlistIndex) {
 
 int gui_memoryOptimizer_getActiveTabID() {
   return gui_state.activeTabID;
+}
+
+// GUI name and position in the active gui list of one of the three tabs in memory ("" / -1 if the tab does not exist)
+std::string gui_memoryOptimizer_getTabGUIname(int tabID) {
+  if ((tabID < 0) || (tabID >= 3) || (gui_state.gui_on_tab[tabID].gui_list_index == -1)) return "";
+  return gui_state.gui_on_tab[tabID].GUIname;
+}
+int gui_memoryOptimizer_getTabListIndex(int tabID) {
+  if ((tabID < 0) || (tabID >= 3)) return -1;
+  return gui_state.gui_on_tab[tabID].gui_list_index;
 }
 
 bool gui_memoryOptimizer_isTabIDInMemory(int tabID) {
@@ -161,8 +172,13 @@ lv_obj_t* create_tabview() {
   lv_obj_add_style(tabview, &style_red_border, LV_PART_MAIN);
   #endif
   lv_obj_set_style_bg_color(tabview, lv_color_black(), LV_PART_MAIN);
+  // let the wallpaper show through the tabview and its content container
+  guiTheme_makeTransparent(tabview);
+  guiTheme_makeTransparent(lv_tabview_get_content(tabview));
   lv_obj_set_size(tabview, SCR_WIDTH, tabviewHeight);
   lv_obj_align(tabview, LV_ALIGN_TOP_MID, 0, tabviewTop);
+  // a new tabview lands on top of everything: put page dots and panels back above it
+  guiTheme_raiseChrome();
   return tabview;
 }
 
@@ -202,6 +218,7 @@ void create_new_tab(lv_obj_t* tabview, t_gui_on_tab *gui_on_tab) {
     gui_on_tab->GUIname = nameOfTab;
     // create tab and save pointer to tab in gui_on_tab
     gui_on_tab->tab = lv_tabview_add_tab(tabview, nameOfTab.c_str());
+    guiTheme_makeTransparent(gui_on_tab->tab);
     // let the gui create it's content
     registered_guis_byName_map.at(nameOfTab).this_create_tab_content(gui_on_tab->tab);
   }
@@ -694,6 +711,16 @@ void gui_memoryOptimizer_navigateToGUI(lv_obj_t** tabview, lv_obj_t** panel, lv_
 
 }
 
+// 6. rebuild the pages in memory (e.g. after a change of the theme), staying on the same GUI
+void gui_memoryOptimizer_recreateTabs(lv_obj_t** tabview, lv_obj_t** panel, lv_obj_t** img1, lv_obj_t** img2) {
+  if ((gui_state.activeTabID < 0) || (gui_state.activeTabID > 2)) return;
+  int gui_list_index = gui_state.gui_on_tab[gui_state.activeTabID].gui_list_index;
+  if (gui_list_index < 0) return;
+  gui_memoryOptimizer_notifyAndClear(tabview, panel, img1, img2, &gui_state);
+  setGUIlistIndicesToBeShown_forSpecificGUIlistIndex(gui_list_index, &gui_state);
+  gui_memoryOptimizer_doContentCreation(tabview, panel, img1, img2, &gui_state);
+}
+
 // 5. navigate back to last gui in scene
 void gui_memoryOptimizer_navigateToLastActiveGUIofPreviousGUIlist(lv_obj_t** tabview, lv_obj_t** panel, lv_obj_t** img1, lv_obj_t** img2) {
 
@@ -723,6 +750,8 @@ void gui_memoryOptimizer_doContentCreation(lv_obj_t** tabview, lv_obj_t** panel,
   // recreate the tabview
   lv_obj_t* newTabview = create_tabview();
   *tabview = newTabview;
+  // in every swipe style but Glide the tabview does not scroll by itself
+  guiTheme_applySwipeStyleToTabview();
   
   // Create the tabs. Use strategy "3 tabs at maximum" to keep memory usage low.
   // Set the tab we swiped to as active

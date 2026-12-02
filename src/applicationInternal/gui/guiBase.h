@@ -3,6 +3,8 @@
 #include <lvgl.h>
 #include "applicationInternal/gui/guiMemoryOptimizer.h"
 
+// used by guiTheme
+void guis_doTabRecreation();
 // used by memoryUsage.cpp
 extern lv_obj_t* MemoryUsageLabel;
 // used by guiStatusUpdate.cpp

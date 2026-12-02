@@ -26,6 +26,12 @@ void init_preferences(void) {
 void save_preferences(void) {
   save_preferences_HAL();
 };
+int get_uiSetting(const char* key, int defaultValue) {
+  return get_uiSetting_HAL(key, defaultValue);
+}
+void set_uiSetting(const char* key, int value) {
+  set_uiSetting_HAL(key, value);
+}
 std::string get_freeboxBLEAddress() {
   return get_freeboxBLEAddress_HAL();
 }
@@ -295,6 +301,15 @@ void init_mqtt(void) {
   init_mqtt_HAL();
 }
 // used by "commandHandler.cpp", "sleep.cpp"
+std::string getWifiSsid() {
+  return getWifiSsid_HAL();
+}
+std::string getLocalIp() {
+  return getLocalIp_HAL();
+}
+int getWifiRssi() {
+  return getWifiRssi_HAL();
+}
 bool getIsWifiConnected() {
   return getIsWifiConnected_HAL();
 }

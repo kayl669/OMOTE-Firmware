@@ -1,3 +1,4 @@
+#include "applicationInternal/gui/guiTheme.h"
 #include <string>
 #include <list>
 #include <sstream>
@@ -202,6 +203,8 @@ std::string convertStringListToString(std::list<std::string> listOfStrings) {
 }
 
 void executeCommandWithData(uint16_t command, commandData commandData, std::string additionalPayload = "") {
+  // the status pill flashes while a command is sent
+  guiTheme_flashCommand();
   switch (commandData.commandHandler) {
     case IR: {
       omote_log_v("  generic IR, payloads %s\r\n", convertStringListToString(commandData.commandPayloads).c_str());
@@ -258,7 +261,10 @@ void executeCommandWithData(uint16_t command, commandData commandData, std::stri
     }
     
     case SPECIAL: {
-      if (command == MY_SPECIAL_COMMAND) {
+      if (!commandData.commandPayloads.empty() && commandData.commandPayloads.front() == "focus") {
+        // keys of a page that is driven with the D-pad: next, prev, press, left, right, back
+        guiTheme_focusAction(commandData.commandPayloads.back());
+      } else if (command == MY_SPECIAL_COMMAND) {
         // do your special command here
         omote_log_d("execute: could execute a special command here, if you define one\r\n");
 

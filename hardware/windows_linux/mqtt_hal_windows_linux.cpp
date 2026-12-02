@@ -58,6 +58,9 @@ bool getIsWifiConnected_HAL() {
   if (simState.wifiMode == 2) return false;
   return (sockfd != -1);
 }
+std::string getWifiSsid_HAL() { return getIsWifiConnected_HAL() ? std::string(simState.wifiSsid) : std::string(""); }
+std::string getLocalIp_HAL() { return getIsWifiConnected_HAL() ? std::string("192.168.1.50") : std::string(""); }
+int getWifiRssi_HAL() { return getIsWifiConnected_HAL() ? simState.wifiRssi : 0; }
 
 std::string subscribeTopicOMOTEtest = "OMOTE/test";
 // For connecting to one or several BLE clients
