@@ -1,6 +1,8 @@
 #include <stdint.h>
+#include <SDL2/SDL.h>
 
 #include "keypad_gui/keypad_gui.h"
+#include "simulator_state.h"
 
 void init_keys_HAL(void) {
 }
@@ -30,6 +32,13 @@ void keys_getKeys_HAL(void* ptr, unsigned long currentMillis) {
   // cast the pointer to the same structure as in hardwarePresenter.h
   rawKey (*rawKeys)[keypadCOLS] = static_cast<rawKey (*)[keypadCOLS]>(ptr);
 
+  // a key wakes the remote, and is not used for anything else, like on the device
+  if (simState.sleeping) {
+    simState.wakeRequested = true;
+    keyEventsQueue.pop();
+    return;
+  }
+
   // get first event in queue
   KeyEvent event = keyEventsQueue.front();
 
@@ -53,13 +62,55 @@ void keys_getKeys_HAL(void* ptr, unsigned long currentMillis) {
 }
 
 #if(OMOTE_HARDWARE_REV >= 5)
-void update_keyboardBrightness_HAL(void) {
+// The keyboard backlight of the device is shown by lighting the outline of the keys. Same behaviour as the device:
+// a short blink that ends by itself, a long blink that lasts until it is disabled (it has priority).
+static unsigned long blinkStartTime = 0;
+static unsigned long blinkDurationMs = 0; // 0 means that there is no blinking in progress
+static uint16_t blinkPhaseMs = 1;         // duration of each "on" and each "off" phase
+static uint8_t blinkBrightness = 0;
+static unsigned long longBlinkStartTime = 0;
+static bool longBlinkEnabled = false;
+static uint16_t longBlinkPhaseMs = 1;
+static uint8_t longBlinkBrightness = 0;
+
+static unsigned long nowMs() { return SDL_GetTicks64(); }
+
+void blink_keyboardBacklight_HAL(uint32_t durationMs, uint16_t phaseMs, uint8_t brightness) {
+  blinkStartTime = nowMs();
+  blinkDurationMs = durationMs;
+  blinkPhaseMs = phaseMs < 1 ? 1 : phaseMs;
+  blinkBrightness = brightness;
 }
 
-// there is no keyboard backlight in the simulator
-void blink_keyboardBacklight_HAL(uint32_t durationMs, uint16_t phaseMs, uint8_t brightness) {
-}
 void set_keyboardBacklightLongBlink_HAL(bool enabled, uint16_t phaseMs, uint8_t brightness) {
+  // only restart the blink cycle when it gets enabled, not every time this is called
+  if (enabled && !longBlinkEnabled) {
+    longBlinkStartTime = nowMs();
+  }
+  longBlinkEnabled = enabled;
+  longBlinkPhaseMs = phaseMs < 1 ? 1 : phaseMs;
+  longBlinkBrightness = brightness;
+}
+
+void update_keyboardBrightness_HAL(void) {
+  int level;
+  if (simState.sleeping) {
+    level = 0;
+  } else if (longBlinkEnabled) {
+    level = (((nowMs() - longBlinkStartTime) / longBlinkPhaseMs) % 2 == 0) ? longBlinkBrightness : 0;
+  } else if (blinkDurationMs > 0 && nowMs() - blinkStartTime < blinkDurationMs) {
+    level = (((nowMs() - blinkStartTime) / blinkPhaseMs) % 2 == 0) ? blinkBrightness : 0;
+  } else {
+    blinkDurationMs = 0;
+    level = keyboardBrightness;
+  }
+  simState.keyboardLevel = level;
+  // redraw only when the level changed, in steps of 4 to keep the drawing cheap while it blinks or fades
+  static int shownLevel = -1;
+  if (level / 4 != shownLevel / 4 || shownLevel < 0) {
+    shownLevel = level;
+    keypad_gui_showBacklight(level);
+  }
 }
 
 uint8_t get_keyboardBrightness_HAL() {

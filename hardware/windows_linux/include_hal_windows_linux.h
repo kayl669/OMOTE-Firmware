@@ -9,6 +9,7 @@
 #include "windows_linux/keypad_keys_hal_windows_linux.h"
 #include "windows_linux/lvgl_hal_windows_linux.h"
 #include "windows_linux/mqtt_hal_windows_linux.h"
+#include "windows_linux/ota_hal_windows_linux.h"
 #include "windows_linux/preferencesStorage_hal_windows_linux.h"
 #include "windows_linux/sd_card_hal_windows_linux.h"
 #include "windows_linux/sleep_hal_windows_linux.h"

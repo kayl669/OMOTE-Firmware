@@ -1,11 +1,12 @@
 #include <stdio.h>
 #include <stdint.h>
 
+#include "keypad_gui/keypad_gui.h"
+
 uint8_t backlightBrightness = 255;
 
 void update_backlightBrightness_HAL(void) {
-  // nothing to do, we don't want to dim the simulator
-
+  keypad_gui_refresh();
 };
 uint8_t get_backlightBrightness_HAL() {
   return backlightBrightness;

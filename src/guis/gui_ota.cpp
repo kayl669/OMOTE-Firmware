@@ -84,4 +84,15 @@ void ota_gui_set_progress(int pct) {
     }
 }
 
+#ifndef ARDUINO
+// the simulator has no reboot at the end of an update: its hardware window closes the screen
+void ota_gui_close(void) {
+    if (ota_overlay != NULL) { lv_obj_del(ota_overlay); }
+    ota_overlay = NULL;
+    ota_bar = NULL;
+    ota_pct_lbl = NULL;
+    ota_status = NULL;
+}
+#endif
+
 #endif

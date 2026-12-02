@@ -60,6 +60,9 @@
 #include "applicationInternal/scenes/sceneHandler.h"
 // battery state shown with the keyboard backlight
 #include "applicationInternal/backlightSignal.h"
+#if defined(WIN32) || defined(__linux__) || defined(__APPLE__)
+#include "windows_linux/simulator_state.h"
+#endif
 
 #if defined(ARDUINO)
 // in case of Arduino we have a setup() and a loop()
@@ -258,4 +261,12 @@ void loop(unsigned long *pIMUTaskTimer, unsigned long *pUpdateStatusTimer) {
   }
 
   handleSerialInput();
+
+  // simulator: the "Pick up" button of the hardware window shows the low battery warning
+  #if (defined(WIN32) || defined(__linux__) || defined(__APPLE__)) && (OMOTE_HARDWARE_REV >= 5)
+  if (simState.pickUpWarning) {
+    simState.pickUpWarning = false;
+    warnIfBatteryLowOnPickUp();
+  }
+  #endif
 }

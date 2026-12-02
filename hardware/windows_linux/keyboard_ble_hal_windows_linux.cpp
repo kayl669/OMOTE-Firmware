@@ -2,6 +2,10 @@
 
 #include <string>
 #include "keyboard_ble_hal_windows_linux.h"
+#include "simulator_state.h"
+
+// The Bluetooth device is connected and ready when the "OMOTE hardware" window says so (simState.bleReady).
+// When it is not, the remote advertises (the icon blinks), like the real one, and keys wait for the connection.
 
 // all messages are fake
 void keyboardBLE_startAdvertisingForAll_HAL() {};
@@ -16,7 +20,7 @@ std::string keyboardBLE_printDevices_HAL() {
   return message;
 }
 std::string keyboardBLE_printConnectedClients_HAL() {
-  std::string message = "Connected count: 1\n client 0: 11:22:33:44:55:66";
+  std::string message = simState.bleReady ? "Connected count: 1\n client 0: 11:22:33:44:55:66" : "Connected count: 0";
   thisAnnounceBLEmessage_cb(message);
   return message;
 }
@@ -29,7 +33,10 @@ std::string keyboardBLE_printBonds_HAL() {
 std::string keyboardBLE_getBonds_HAL() {return "11:22:33:44:55:66,77:88:99:aa:bb:cc";};
 void keyboardBLE_deleteBonds_HAL() {};
 void keyboardBLE_deleteBond_HAL(int index) {};
-bool keyboardBLE_forceConnectionToAddress_HAL(std::string peerAddress) {return true;};
+bool keyboardBLE_forceConnectionToAddress_HAL(std::string peerAddress) {return simState.bleReady;};
+bool keyboardBLE_isReady_HAL(std::string peerAddress) {return simState.bleReady;};
+void keyboardBLE_stopPairing_HAL() {};
+std::string keyboardBLE_findReadyPeer_HAL(std::string excludedAddress) {return simState.bleReady ? "11:22:33:44:55:66" : "";};
 tAnnounceBLEmessage_cb thisAnnounceBLEmessage_cb = NULL;
 void set_announceBLEmessage_cb_HAL(tAnnounceBLEmessage_cb pAnnounceBLEmessage_cb) {
   // this is the callback in the commandHandler that we call from here
@@ -37,8 +44,8 @@ void set_announceBLEmessage_cb_HAL(tAnnounceBLEmessage_cb pAnnounceBLEmessage_cb
 };
 
 void init_keyboardBLE_HAL() {};
-bool keyboardBLE_isAdvertising_HAL() {return false;};
-bool keyboardBLE_isConnected_HAL() {return false;};
+bool keyboardBLE_isAdvertising_HAL() {return !simState.bleReady;};
+bool keyboardBLE_isConnected_HAL() {return simState.bleReady;};
 void keyboardBLE_shutdown_HAL() {};
 void keyboardBLE_write_HAL(uint8_t c) {};
 void keyboardBLE_longpress_HAL(uint8_t c) {};
